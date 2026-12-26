@@ -22,25 +22,45 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //Console.WriteLine("Write your LINQ quizzes above using db.*List — smoke test already verified operator coverage.");
 
 
-// Q01
-var aiCourses = db.CourseList
-    .Where(c => c.Code.StartsWith("AI")
-    && c.IsActive == true
-    && c.CreditHours >= 3
-    && c.Modules.Any(module => module.IsPublished))
-   .Select(course => new
-   {
-       course.Code,
-       course.Title,
-       course.CreditHours,
-       PublishedModules = course.Modules.Count(module => module.IsPublished)
-   })
-    .OrderByDescending(c => c.CreditHours)
-    .ThenBy(c => c.Title)
-    .ToList();
-foreach (var course in aiCourses)
+//// Q01
+//var aiCourses = db.CourseList
+//    .Where(c => c.Code.StartsWith("AI")
+//    && c.IsActive == true
+//    && c.CreditHours >= 3
+//    && c.Modules.Any(module => module.IsPublished))
+//   .Select(course => new
+//   {
+//       course.Code,
+//       course.Title,
+//       course.CreditHours,
+//       PublishedModules = course.Modules.Count(module => module.IsPublished)
+//   })
+//    .OrderByDescending(c => c.CreditHours)
+//    .ThenBy(c => c.Title)
+//    .ToList();
+//foreach (var course in aiCourses)
+//{
+//    Console.WriteLine($"Course Code: {course.Code}, Title: {course.Title}, Credit Hours: {course.CreditHours}, Published Modules Count: {course.PublishedModules}");
+//}
+
+
+// Q02
+
+var springCsInstructors = db.SectionInstructorList
+    .Where(assignment => assignment.Section.Term.TermCode == "2026-SPRING"
+                      && assignment.Section.Course.Code.StartsWith("CS"))
+    .GroupBy(assignment => assignment.Instructor)
+    .Select(instructorGroup => new
+    {
+        Name = instructorGroup.Key.User.FirstName + " " + instructorGroup.Key.User.LastName,
+        AcademicTitle = instructorGroup.Key.AcademicTitle,
+        Sections = instructorGroup.Select(assignment => assignment.SectionId).Distinct().Count(),
+        DifferentCourses = instructorGroup.Select(assignment => assignment.Section.CourseId).Distinct().Count()
+    })
+    .OrderByDescending(row => row.Sections)
+    .ThenBy(row => row.DifferentCourses); ;
+
+foreach(var instructor in springCsInstructors)
 {
-    Console.WriteLine($"Course Code: {course.Code}, Title: {course.Title}, Credit Hours: {course.CreditHours}, Published Modules Count: {course.PublishedModules}");
+    Console.WriteLine($"Instructor:{instructor.Name}  Academic Title:{instructor.AcademicTitle}  Sections:{instructor.Sections}  Different Courses:{instructor.DifferentCourses}\n");
 }
-
-
