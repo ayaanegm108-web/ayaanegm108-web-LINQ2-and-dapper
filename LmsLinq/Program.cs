@@ -1,11 +1,12 @@
 ﻿using LmsLinq;
 using LmsLinq.Data;
+using System.Reflection;
 
 var db = LmsDb.CreateSeeded(seed: 42);
-db.PrintCounts();
-Console.WriteLine();
-LinqOperatorSmoke.Run(db);
-Console.WriteLine();
+//db.PrintCounts();
+//Console.WriteLine();
+//LinqOperatorSmoke.Run(db);
+//Console.WriteLine();
 
 // Prefer navigations (e.g. e.Section.Course) — joins still work via FK ids.
 
@@ -18,4 +19,28 @@ Console.WriteLine();
 // TODO 7: SelectMany — enrollments for each student (s.Enrollments)
 // TODO 8: Take / Skip / Chunk — page students
 
-Console.WriteLine("Write your LINQ quizzes above using db.*List — smoke test already verified operator coverage.");
+//Console.WriteLine("Write your LINQ quizzes above using db.*List — smoke test already verified operator coverage.");
+
+
+// Q01
+var aiCourses = db.CourseList
+    .Where(c => c.Code.StartsWith("AI")
+    && c.IsActive == true
+    && c.CreditHours >= 3
+    && c.Modules.Any(module => module.IsPublished))
+   .Select(course => new
+   {
+       course.Code,
+       course.Title,
+       course.CreditHours,
+       PublishedModules = course.Modules.Count(module => module.IsPublished)
+   })
+    .OrderByDescending(c => c.CreditHours)
+    .ThenBy(c => c.Title)
+    .ToList();
+foreach (var course in aiCourses)
+{
+    Console.WriteLine($"Course Code: {course.Code}, Title: {course.Title}, Credit Hours: {course.CreditHours}, Published Modules Count: {course.PublishedModules}");
+}
+
+
