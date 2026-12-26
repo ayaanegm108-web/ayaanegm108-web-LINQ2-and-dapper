@@ -66,23 +66,41 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"Instructor:{instructor.Name}  Academic Title:{instructor.AcademicTitle}  Sections:{instructor.Sections}  Different Courses:{instructor.DifferentCourses}\n");
 //}
 
-//Q03
-var departements = db.EnrollmentList
-    .Where(enrollment => enrollment.EnrollmentStatus.IsFinal == true && enrollment.FinalScore!=null)
-    .GroupBy(enroll=>new { Term = enroll.Section.Term.TermCode,
-        Department = enroll.Section.Course.Department.Code
-    })
-    .Where(termDepartmentGroup => termDepartmentGroup.Count() >= 50)
-    .Select(group => new
+////Q03
+//var departements = db.EnrollmentList
+//    .Where(enrollment => enrollment.EnrollmentStatus.IsFinal == true && enrollment.FinalScore!=null)
+//    .GroupBy(enroll=>new { Term = enroll.Section.Term.TermCode,
+//        Department = enroll.Section.Course.Department.Code
+//    })
+//    .Where(termDepartmentGroup => termDepartmentGroup.Count() >= 50)
+//    .Select(group => new
+//    {
+//        group.Key.Term,
+//        group.Key.Department,
+//        Graded = group.Count(),
+//        AverageScore= Math.Round(group.Average(enrollment => enrollment.FinalScore.Value), 2)
+//    })
+//    .OrderBy(row=>row.Term)
+//    .ThenByDescending(row => row.AverageScore);
+//foreach(var dept in departements)
+//{
+//    Console.WriteLine($"Term:{dept.Term}    Department:{dept.Department}    Graded:{dept.Graded}    Average Score:{dept.AverageScore}");
+//}
+
+//Q04
+var owedStudents = db.InvoiceList
+    .GroupBy(invoice => invoice.StudentId)
+    .Select(
+    group => new
     {
-        group.Key.Term,
-        group.Key.Department,
-        Graded = group.Count(),
-        AverageScore= Math.Round(group.Average(enrollment => enrollment.FinalScore.Value), 2)
-    })
-    .OrderBy(row=>row.Term)
-    .ThenByDescending(row => row.AverageScore);
-foreach(var dept in departements)
+        studentNumber = group.First().Student.StudentNumber,
+        name = group.First().Student.User.FirstName + " " + group.First().Student.User.LastName,
+        invoicesCount = group.Count(),
+        owed = group.Sum(g => g.TotalAmount - g.PaidAmount)
+    }
+    ).Where(row => row.owed > 15000)
+    .OrderByDescending(row => row.owed);
+foreach (var student in owedStudents)
 {
-    Console.WriteLine($"Term:{dept.Term}    Department:{dept.Department}    Graded:{dept.Graded}    Average Score:{dept.AverageScore}");
+    Console.WriteLine($"Student Number:{student.studentNumber}  Student Name:{student.name}  Invoices:{student.invoicesCount}  Owed (EGP):{student.owed}");
 }
