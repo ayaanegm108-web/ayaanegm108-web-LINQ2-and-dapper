@@ -1,6 +1,7 @@
 ﻿using LmsLinq;
 using LmsLinq.Data;
 using LmsLinq.Models;
+using System.Diagnostics.Metrics;
 using System.Reflection;
 
 var db = LmsDb.CreateSeeded(seed: 42);
@@ -87,20 +88,47 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"Term:{dept.Term}    Department:{dept.Department}    Graded:{dept.Graded}    Average Score:{dept.AverageScore}");
 //}
 
-//Q04
-var owedStudents = db.InvoiceList
-    .GroupBy(invoice => invoice.StudentId)
-    .Select(
-    group => new
+////Q04
+//var owedStudents = db.InvoiceList
+//    .GroupBy(invoice => invoice.StudentId)
+//    .Select(
+//    group => new
+//    {
+//        studentNumber = group.First().Student.StudentNumber,
+//        name = group.First().Student.User.FirstName + " " + group.First().Student.User.LastName,
+//        invoicesCount = group.Count(),
+//        owed = group.Sum(g => g.TotalAmount - g.PaidAmount)
+//    }
+//    ).Where(row => row.owed > 15000)
+//    .OrderByDescending(row => row.owed);
+//foreach (var student in owedStudents)
+//{
+//    Console.WriteLine($"Student Number:{student.studentNumber}  Student Name:{student.name}  Invoices:{student.invoicesCount}  Owed (EGP):{student.owed}");
+//}
+
+//Q05
+var result = db.InvoiceList
+    .GroupBy(invoice => invoice.Term.TermCode)
+    .Select(group => new
     {
-        studentNumber = group.First().Student.StudentNumber,
-        name = group.First().Student.User.FirstName + " " + group.First().Student.User.LastName,
+        Termcode = group.Key,
         invoicesCount = group.Count(),
-        owed = group.Sum(g => g.TotalAmount - g.PaidAmount)
-    }
-    ).Where(row => row.owed > 15000)
-    .OrderByDescending(row => row.owed);
-foreach (var student in owedStudents)
+        Billed = group.Sum(g => g.TotalAmount),
+        Collected = group.Sum(g => g.PaidAmount)
+    });
+
+var invoicesPerTerm = db.AcademicTermList.LeftJoin
+    (result,
+    term => term.TermCode,
+    res => res.Termcode,
+    ( Term ,res)=>new{ Term.TermCode,
+            Invoices = res?.invoicesCount ?? 0,
+            Billed = res?.Billed ?? 0,
+            Collected = res?.Collected ?? 0
+     }
+    ).OrderBy(row => row.TermCode);;
+
+foreach(var row in invoicesPerTerm)
 {
-    Console.WriteLine($"Student Number:{student.studentNumber}  Student Name:{student.name}  Invoices:{student.invoicesCount}  Owed (EGP):{student.owed}");
+    Console.WriteLine($"Term:{row.TermCode}    Invoices:{row.Invoices}    Billed (EGP):{row.Billed}    Collected (EGP):{row.Collected}");
 }
