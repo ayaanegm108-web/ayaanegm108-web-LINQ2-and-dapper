@@ -1,5 +1,6 @@
 ﻿using LmsLinq;
 using LmsLinq.Data;
+using LmsLinq.Models;
 using System.Reflection;
 
 var db = LmsDb.CreateSeeded(seed: 42);
@@ -44,23 +45,44 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //}
 
 
-// Q02
+//// Q02
 
-var springCsInstructors = db.SectionInstructorList
-    .Where(assignment => assignment.Section.Term.TermCode == "2026-SPRING"
-                      && assignment.Section.Course.Code.StartsWith("CS"))
-    .GroupBy(assignment => assignment.Instructor)
-    .Select(instructorGroup => new
-    {
-        Name = instructorGroup.Key.User.FirstName + " " + instructorGroup.Key.User.LastName,
-        AcademicTitle = instructorGroup.Key.AcademicTitle,
-        Sections = instructorGroup.Select(assignment => assignment.SectionId).Distinct().Count(),
-        DifferentCourses = instructorGroup.Select(assignment => assignment.Section.CourseId).Distinct().Count()
+//var springCsInstructors = db.SectionInstructorList
+//    .Where(assignment => assignment.Section.Term.TermCode == "2026-SPRING"
+//                      && assignment.Section.Course.Code.StartsWith("CS"))
+//    .GroupBy(assignment => assignment.Instructor)
+//    .Select(instructorGroup => new
+//    {
+//        Name = instructorGroup.Key.User.FirstName + " " + instructorGroup.Key.User.LastName,
+//        AcademicTitle = instructorGroup.Key.AcademicTitle,
+//        Sections = instructorGroup.Select(assignment => assignment.SectionId).Distinct().Count(),
+//        DifferentCourses = instructorGroup.Select(assignment => assignment.Section.CourseId).Distinct().Count()
+//    })
+//    .OrderByDescending(row => row.Sections)
+//    .ThenBy(row => row.DifferentCourses); ;
+
+//foreach(var instructor in springCsInstructors)
+//{
+//    Console.WriteLine($"Instructor:{instructor.Name}  Academic Title:{instructor.AcademicTitle}  Sections:{instructor.Sections}  Different Courses:{instructor.DifferentCourses}\n");
+//}
+
+//Q03
+var departements = db.EnrollmentList
+    .Where(enrollment => enrollment.EnrollmentStatus.IsFinal == true && enrollment.FinalScore!=null)
+    .GroupBy(enroll=>new { Term = enroll.Section.Term.TermCode,
+        Department = enroll.Section.Course.Department.Code
     })
-    .OrderByDescending(row => row.Sections)
-    .ThenBy(row => row.DifferentCourses); ;
-
-foreach(var instructor in springCsInstructors)
+    .Where(termDepartmentGroup => termDepartmentGroup.Count() >= 50)
+    .Select(group => new
+    {
+        group.Key.Term,
+        group.Key.Department,
+        Graded = group.Count(),
+        AverageScore= Math.Round(group.Average(enrollment => enrollment.FinalScore.Value), 2)
+    })
+    .OrderBy(row=>row.Term)
+    .ThenByDescending(row => row.AverageScore);
+foreach(var dept in departements)
 {
-    Console.WriteLine($"Instructor:{instructor.Name}  Academic Title:{instructor.AcademicTitle}  Sections:{instructor.Sections}  Different Courses:{instructor.DifferentCourses}\n");
+    Console.WriteLine($"Term:{dept.Term}    Department:{dept.Department}    Graded:{dept.Graded}    Average Score:{dept.AverageScore}");
 }
