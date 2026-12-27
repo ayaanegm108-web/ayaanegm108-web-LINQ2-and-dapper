@@ -106,33 +106,62 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"Student Number:{student.studentNumber}  Student Name:{student.name}  Invoices:{student.invoicesCount}  Owed (EGP):{student.owed:N0}");
 //}
 
-//Q05
-var result = db.InvoiceList
-    .GroupBy(invoice => invoice.Term.TermCode)
-    .Select(group => new
+////Q05
+//var result = db.InvoiceList
+//    .GroupBy(invoice => invoice.Term.TermCode)
+//    .Select(group => new
+//    {
+//        Termcode = group.Key,
+//        invoicesCount = group.Count(),
+//        Billed = group.Sum(g => g.TotalAmount),
+//        Collected = group.Sum(g => g.PaidAmount)
+//    });
+
+//var invoicesPerTerm = db.AcademicTermList.LeftJoin
+//    (result,
+//    term => term.TermCode,
+//    res => res.Termcode,
+//    (Term, res) => new
+//    {
+//        Term.StartDate,
+//        Term.TermCode,
+//        Invoices = res?.invoicesCount ?? 0,
+//        Billed = res?.Billed ?? 0,
+//        Collected = res?.Collected ?? 0
+//    }
+//    ).OrderBy(row => row.StartDate);
+
+
+//foreach(var row in invoicesPerTerm)
+//{
+//    Console.WriteLine($"Term:{row.TermCode}    Invoices:{row.Invoices}    Billed (EGP):{row.Billed:N0}    Collected (EGP):{row.Collected:N0}");
+//}
+//Q06
+
+var retakes = db.EnrollmentList
+    .Where(failed => failed.EnrollmentStatus.Code == "FAILED"
+        && !failed.Student.Enrollments.Any(earlierFail =>
+            earlierFail.Section.CourseId == failed.Section.CourseId
+            && earlierFail.EnrollmentStatus.Code == "FAILED"
+            && earlierFail.Section.Term.StartDate < failed.Section.Term.StartDate))//A pass in an earlier term does not count
+    .Select(failed => new
     {
-        Termcode = group.Key,
-        invoicesCount = group.Count(),
-        Billed = group.Sum(g => g.TotalAmount),
-        Collected = group.Sum(g => g.PaidAmount)
-    });
+        failed.Student.StudentNumber,
+        CourseCode = failed.Section.Course.Code,
+        FailedIn = failed.Section.Term.TermCode,
+        Pass = failed.Student.Enrollments.FirstOrDefault(retry =>
+            retry.Section.CourseId == failed.Section.CourseId
+            && retry.EnrollmentStatus.Code == "COMPLETED"
+            && retry.Section.Term.StartDate > failed.Section.Term.StartDate)
+    })
+    .Where(row => row.Pass != null)
+    .OrderBy(row => row.StudentNumber)
+    .ThenBy(row => row.CourseCode)
+    .ToList();
+Console.WriteLine($"Student Number   Course Code  Failed In        Passed In        Passing Score");
 
-var invoicesPerTerm = db.AcademicTermList.LeftJoin
-    (result,
-    term => term.TermCode,
-    res => res.Termcode,
-    (Term, res) => new
-    {
-        Term.StartDate,
-        Term.TermCode,
-        Invoices = res?.invoicesCount ?? 0,
-        Billed = res?.Billed ?? 0,
-        Collected = res?.Collected ?? 0
-    }
-    ).OrderBy(row => row.StartDate);
-
-
-foreach(var row in invoicesPerTerm)
+foreach (var row in retakes)
 {
-    Console.WriteLine($"Term:{row.TermCode}    Invoices:{row.Invoices}    Billed (EGP):{row.Billed:N0}    Collected (EGP):{row.Collected:N0}");
+    Console.WriteLine($"{row.StudentNumber}      | {row.CourseCode}      | {row.FailedIn}      | {row.Pass.Section.Term.TermCode} | {row.Pass.FinalScore:F2}");
 }
+
