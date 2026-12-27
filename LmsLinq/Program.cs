@@ -3,7 +3,9 @@ using LmsLinq.Data;
 using LmsLinq.Models;
 using System.Diagnostics.Metrics;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks.Dataflow;
+using static System.Collections.Specialized.BitVector32;
 
 var db = LmsDb.CreateSeeded(seed: 42);
 //db.PrintCounts();
@@ -195,32 +197,82 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"{person.Section} | {person.Role} | {person.Email}");
 //}
 
-//Q09 => red flag
-var passedAttempts = db.EnrollmentList
-    .Where(enrollment => enrollment.EnrollmentStatus.Code == "COMPLETED" && enrollment.FinalScore != null)
-    .ToLookup(enrollment => (enrollment.Student, enrollment.Section.Course));
+////Q09 => red flag
+//var passedAttempts = db.EnrollmentList
+//    .Where(enrollment => enrollment.EnrollmentStatus.Code == "COMPLETED" && enrollment.FinalScore != null)
+//    .ToLookup(enrollment => (enrollment.Student, enrollment.Section.Course));
 
-var missingPrerequisites = db.EnrollmentList
-    .Where(enrollment => enrollment.Section.Term.TermCode == "2026-SPRING"
-        && enrollment.EnrollmentStatus.Code == "ENROLLED"
-        && enrollment.Section.Course.Code.StartsWith("CS"))
-    .SelectMany(enrollment => enrollment.Section.Course.Prerequisites
-        .Where(prerequisite => !passedAttempts[(enrollment.Student, prerequisite.PrerequisiteCourse)]
-            .Any(attempt => attempt.FinalScore >= prerequisite.MinimumGradePercent))
-        .Select(prerequisite => new
-        {
-            enrollment.Student.StudentNumber,
-            EnrolledCourse = enrollment.Section.Course.Code,
-            MissingPrerequisite = prerequisite.PrerequisiteCourse.Code,
-            prerequisite.MinimumGradePercent
-        }))
-    .OrderBy(row => row.EnrolledCourse)
-    .ThenBy(row => row.StudentNumber)
+//var missingPrerequisites = db.EnrollmentList
+//    .Where(enrollment => enrollment.Section.Term.TermCode == "2026-SPRING"
+//        && enrollment.EnrollmentStatus.Code == "ENROLLED"
+//        && enrollment.Section.Course.Code.StartsWith("CS"))
+//    .SelectMany(enrollment => enrollment.Section.Course.Prerequisites
+//        .Where(prerequisite => !passedAttempts[(enrollment.Student, prerequisite.PrerequisiteCourse)]
+//            .Any(attempt => attempt.FinalScore >= prerequisite.MinimumGradePercent))
+//        .Select(prerequisite => new
+//        {
+//            enrollment.Student.StudentNumber,
+//            EnrolledCourse = enrollment.Section.Course.Code,
+//            MissingPrerequisite = prerequisite.PrerequisiteCourse.Code,
+//            prerequisite.MinimumGradePercent
+//        }))
+//    .OrderBy(row => row.EnrolledCourse)
+//    .ThenBy(row => row.StudentNumber)
+//    .ToList();
+
+
+
+//foreach (var row in missingPrerequisites)
+//{
+//    Console.WriteLine($"{row.StudentNumber} | {row.EnrolledCourse} | {row.MissingPrerequisite} | {row.MinimumGradePercent}");
+//}
+//
+
+
+//Q10 =>sol without ToDictionary
+var Over_capacity_sections =db.EnrollmentList
+    .Where(e=> e.Section.Term.TermCode == "2026-SPRING")
+    .GroupBy(e=>new{e.SectionId})
+    .Where(g=> g.Count(g => g.EnrollmentStatus.CountsTowardCapacity) - g.First().Section.Capacity>0)
+    .Select(group => new{ 
+        group.First().Section.SectionCode,
+        CourseCode = group.First().Section.Course.Code,
+        Enrolled=group.Count(g=>g.EnrollmentStatus.CountsTowardCapacity),
+        group.First().Section.Capacity,
+        OverBy = group.Count(g => g.EnrollmentStatus.CountsTowardCapacity) - group.First().Section.Capacity
+    })
+    .OrderByDescending(row => row.OverBy)
+    .ThenBy(row=>row.SectionCode);
+// Q10 =>with ToDictionary
+var currentSections = db.SectionList
+    .Where(section => section.Term.TermCode == "2026-SPRING")
+    .ToDictionary(section => section.Id);
+
+var Over_capacity_sections2 = db.EnrollmentList
+    .Where(enrollment => enrollment.EnrollmentStatus.CountsTowardCapacity
+        && currentSections.ContainsKey(enrollment.SectionId))
+    .GroupBy(enrollment => enrollment.SectionId)
+    .Select(sectionEnrollments => new
+    {
+        Section = currentSections[sectionEnrollments.Key],
+        Enrolled = sectionEnrollments.Count()
+    })
+    .Where(row => row.Enrolled > row.Section.Capacity)
+    .Select(row => new
+    {
+        row.Section.SectionCode,
+        CourseCode = row.Section.Course.Code,
+        row.Section.Capacity,
+        row.Enrolled,
+        OverBy = row.Enrolled - row.Section.Capacity
+    })
+    .OrderByDescending(row => row.OverBy)
+    .ThenBy(row => row.SectionCode)
     .ToList();
 
+Console.WriteLine("Section     |Course Code    |Capacity   |Enrolled   |Over By");
 
-
-foreach (var row in missingPrerequisites)
+foreach (var section in Over_capacity_sections2)
 {
-    Console.WriteLine($"{row.StudentNumber} | {row.EnrolledCourse} | {row.MissingPrerequisite} | {row.MinimumGradePercent}");
+    Console.WriteLine($"{section.SectionCode}       {section.CourseCode}        {section.Capacity}          {section.Enrolled}        {section.OverBy}");
 }
