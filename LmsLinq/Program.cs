@@ -136,32 +136,60 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //{
 //    Console.WriteLine($"Term:{row.TermCode}    Invoices:{row.Invoices}    Billed (EGP):{row.Billed:N0}    Collected (EGP):{row.Collected:N0}");
 //}
-//Q06
 
-var retakes = db.EnrollmentList
-    .Where(failed => failed.EnrollmentStatus.Code == "FAILED"
-        && !failed.Student.Enrollments.Any(earlierFail =>
-            earlierFail.Section.CourseId == failed.Section.CourseId
-            && earlierFail.EnrollmentStatus.Code == "FAILED"
-            && earlierFail.Section.Term.StartDate < failed.Section.Term.StartDate))//A pass in an earlier term does not count
-    .Select(failed => new
+////Q06
+
+//var retakes = db.EnrollmentList
+//    .Where(failed => failed.EnrollmentStatus.Code == "FAILED"
+//        && !failed.Student.Enrollments.Any(earlierFail =>
+//            earlierFail.Section.CourseId == failed.Section.CourseId
+//            && earlierFail.EnrollmentStatus.Code == "FAILED"
+//            && earlierFail.Section.Term.StartDate < failed.Section.Term.StartDate))//A pass in an earlier term does not count
+//    .Select(failed => new
+//    {
+//        failed.Student.StudentNumber,
+//        CourseCode = failed.Section.Course.Code,
+//        FailedIn = failed.Section.Term.TermCode,
+//        Pass = failed.Student.Enrollments.FirstOrDefault(retry =>
+//            retry.Section.CourseId == failed.Section.CourseId
+//            && retry.EnrollmentStatus.Code == "COMPLETED"
+//            && retry.Section.Term.StartDate > failed.Section.Term.StartDate)
+//    })
+//    .Where(row => row.Pass != null)
+//    .OrderBy(row => row.StudentNumber)
+//    .ThenBy(row => row.CourseCode)
+//    .ToList();
+//Console.WriteLine($"Student Number   Course Code  Failed In        Passed In        Passing Score");
+
+//foreach (var row in retakes)
+//{
+//    Console.WriteLine($"{row.StudentNumber}      | {row.CourseCode}      | {row.FailedIn}      | {row.Pass.Section.Term.TermCode} | {row.Pass.FinalScore:F2}");
+//}
+
+//Q08 => could not put it in a single query =>gotta split it into subqueries
+var busiestSection = db.SectionList
+  .Where(section=>section.Term.TermCode== "2026-SPRING")
+  .MaxBy(section => section.Enrollments.Count);
+
+var instructors = busiestSection!.Instructors
+    .Select(assignment => new
     {
-        failed.Student.StudentNumber,
-        CourseCode = failed.Section.Course.Code,
-        FailedIn = failed.Section.Term.TermCode,
-        Pass = failed.Student.Enrollments.FirstOrDefault(retry =>
-            retry.Section.CourseId == failed.Section.CourseId
-            && retry.EnrollmentStatus.Code == "COMPLETED"
-            && retry.Section.Term.StartDate > failed.Section.Term.StartDate)
-    })
-    .Where(row => row.Pass != null)
-    .OrderBy(row => row.StudentNumber)
-    .ThenBy(row => row.CourseCode)
+        Section = busiestSection.SectionCode,
+        Role = "Instructor",
+        Email = assignment.Instructor.User.Email
+    });
+var students = busiestSection.Enrollments
+    .Where(enrollment => enrollment.EnrollmentStatus.Code == "ENROLLED")
+    .Select(enrollment => new
+    {
+        Section = busiestSection.SectionCode,
+        Role = "Student",
+        Email = enrollment.Student.User.Email
+    });
+var result = instructors
+    .UnionBy(students, r => r.Email)
     .ToList();
-Console.WriteLine($"Student Number   Course Code  Failed In        Passed In        Passing Score");
-
-foreach (var row in retakes)
+foreach (var person in result)
 {
-    Console.WriteLine($"{row.StudentNumber}      | {row.CourseCode}      | {row.FailedIn}      | {row.Pass.Section.Term.TermCode} | {row.Pass.FinalScore:F2}");
+    Console.WriteLine($"{person.Section} | {person.Role} | {person.Email}");
 }
-
