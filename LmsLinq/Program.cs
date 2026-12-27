@@ -229,50 +229,87 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //
 
 
-//Q10 =>sol without ToDictionary
-var Over_capacity_sections =db.EnrollmentList
-    .Where(e=> e.Section.Term.TermCode == "2026-SPRING")
-    .GroupBy(e=>new{e.SectionId})
-    .Where(g=> g.Count(g => g.EnrollmentStatus.CountsTowardCapacity) - g.First().Section.Capacity>0)
-    .Select(group => new{ 
-        group.First().Section.SectionCode,
-        CourseCode = group.First().Section.Course.Code,
-        Enrolled=group.Count(g=>g.EnrollmentStatus.CountsTowardCapacity),
-        group.First().Section.Capacity,
-        OverBy = group.Count(g => g.EnrollmentStatus.CountsTowardCapacity) - group.First().Section.Capacity
-    })
-    .OrderByDescending(row => row.OverBy)
-    .ThenBy(row=>row.SectionCode);
-// Q10 =>with ToDictionary
-var currentSections = db.SectionList
-    .Where(section => section.Term.TermCode == "2026-SPRING")
-    .ToDictionary(section => section.Id);
+////Q10 =>sol without ToDictionary
+//var Over_capacity_sections =db.EnrollmentList
+//    .Where(e=> e.Section.Term.TermCode == "2026-SPRING")
+//    .GroupBy(e=>new{e.SectionId})
+//    .Where(g=> g.Count(g => g.EnrollmentStatus.CountsTowardCapacity) - g.First().Section.Capacity>0)
+//    .Select(group => new{ 
+//        group.First().Section.SectionCode,
+//        CourseCode = group.First().Section.Course.Code,
+//        Enrolled=group.Count(g=>g.EnrollmentStatus.CountsTowardCapacity),
+//        group.First().Section.Capacity,
+//        OverBy = group.Count(g => g.EnrollmentStatus.CountsTowardCapacity) - group.First().Section.Capacity
+//    })
+//    .OrderByDescending(row => row.OverBy)
+//    .ThenBy(row=>row.SectionCode);
+//// Q10 =>with ToDictionary
+//var currentSections = db.SectionList
+//    .Where(section => section.Term.TermCode == "2026-SPRING")
+//    .ToDictionary(section => section.Id);
 
-var Over_capacity_sections2 = db.EnrollmentList
-    .Where(enrollment => enrollment.EnrollmentStatus.CountsTowardCapacity
-        && currentSections.ContainsKey(enrollment.SectionId))
-    .GroupBy(enrollment => enrollment.SectionId)
-    .Select(sectionEnrollments => new
+//var Over_capacity_sections2 = db.EnrollmentList
+//    .Where(enrollment => enrollment.EnrollmentStatus.CountsTowardCapacity
+//        && currentSections.ContainsKey(enrollment.SectionId))
+//    .GroupBy(enrollment => enrollment.SectionId)
+//    .Select(sectionEnrollments => new
+//    {
+//        Section = currentSections[sectionEnrollments.Key],
+//        Enrolled = sectionEnrollments.Count()
+//    })
+//    .Where(row => row.Enrolled > row.Section.Capacity)
+//    .Select(row => new
+//    {
+//        row.Section.SectionCode,
+//        CourseCode = row.Section.Course.Code,
+//        row.Section.Capacity,
+//        row.Enrolled,
+//        OverBy = row.Enrolled - row.Section.Capacity
+//    })
+//    .OrderByDescending(row => row.OverBy)
+//    .ThenBy(row => row.SectionCode)
+//    .ToList();
+
+//Console.WriteLine("Section     |Course Code    |Capacity   |Enrolled   |Over By");
+
+//foreach (var section in Over_capacity_sections2)
+//{
+//    Console.WriteLine($"{section.SectionCode}       {section.CourseCode}        {section.Capacity}          {section.Enrolled}        {section.OverBy}");
+//}
+
+//Q11=>intail solution => without CountBy
+var total = db.EnrollmentList.Where(e => e.Section.Term.TermCode == "2025-SPRING"
+    && e.Section.Course.Code.StartsWith("CS")
+    && e.FinalGrade != null).Count();
+var grades = db.EnrollmentList.Select(e=>e.FinalGrade).Distinct().ToList();
+
+var Grade_distribution = db.EnrollmentList
+    .Where(e=>e.Section.Term.TermCode== "2025-SPRING"
+    &&  e.Section.Course.Code.StartsWith("CS")
+    && e.FinalGrade!=null)
+    .GroupBy(e => e.FinalGrade)
+    .Select(e => new
     {
-        Section = currentSections[sectionEnrollments.Key],
-        Enrolled = sectionEnrollments.Count()
-    })
-    .Where(row => row.Enrolled > row.Section.Capacity)
-    .Select(row => new
-    {
-        row.Section.SectionCode,
-        CourseCode = row.Section.Course.Code,
-        row.Section.Capacity,
-        row.Enrolled,
-        OverBy = row.Enrolled - row.Section.Capacity
-    })
-    .OrderByDescending(row => row.OverBy)
-    .ThenBy(row => row.SectionCode)
-    .ToList();
+        grade = e.Key,
+        students = e.Count(),
+        Percent= Math.Round(e.Count()*100.0/total , 1)
 
-Console.WriteLine("Section     |Course Code    |Capacity   |Enrolled   |Over By");
-
-foreach (var section in Over_capacity_sections2)
+    }).OrderBy(row=>row.grade);
+Console.WriteLine("Grade    Students    Percent");
+foreach(var grade in Grade_distribution)
 {
-    Console.WriteLine($"{section.SectionCode}       {section.CourseCode}        {section.Capacity}          {section.Enrolled}        {section.OverBy}");
+    Console.WriteLine($"{grade.grade }      {grade.students}        {grade.Percent}");
 }
+Console.WriteLine();
+//Q11=>sol with CountBy
+var students = db.EnrollmentList
+    .Where(e => e.Section.Term.TermCode == "2025-SPRING"
+    && e.Section.Course.Code.StartsWith("CS")
+    && e.FinalGrade != null)
+    .CountBy(e => e.FinalGrade!)
+    .OrderBy(row=>row.Key);
+foreach(var student in students)
+{
+    Console.WriteLine($"{student.Key}      {student.Value}      {Math.Round(student.Value*100.0/total,1)} ");
+}
+
