@@ -3,6 +3,7 @@ using LmsLinq.Data;
 using LmsLinq.Models;
 using System.Diagnostics.Metrics;
 using System.Reflection;
+using System.Threading.Tasks.Dataflow;
 
 var db = LmsDb.CreateSeeded(seed: 42);
 //db.PrintCounts();
@@ -166,30 +167,60 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"{row.StudentNumber}      | {row.CourseCode}      | {row.FailedIn}      | {row.Pass.Section.Term.TermCode} | {row.Pass.FinalScore:F2}");
 //}
 
-//Q08 => could not put it in a single query =>gotta split it into subqueries
-var busiestSection = db.SectionList
-  .Where(section=>section.Term.TermCode== "2026-SPRING")
-  .MaxBy(section => section.Enrollments.Count);
+////Q08 => could not put it in a single query =>gotta split it into subqueries
+//var busiestSection = db.SectionList
+//  .Where(section=>section.Term.TermCode== "2026-SPRING")
+//  .MaxBy(section => section.Enrollments.Count);
 
-var instructors = busiestSection!.Instructors
-    .Select(assignment => new
-    {
-        Section = busiestSection.SectionCode,
-        Role = "Instructor",
-        Email = assignment.Instructor.User.Email
-    });
-var students = busiestSection.Enrollments
-    .Where(enrollment => enrollment.EnrollmentStatus.Code == "ENROLLED")
-    .Select(enrollment => new
-    {
-        Section = busiestSection.SectionCode,
-        Role = "Student",
-        Email = enrollment.Student.User.Email
-    });
-var result = instructors
-    .UnionBy(students, r => r.Email)
+//var instructors = busiestSection!.Instructors
+//    .Select(assignment => new
+//    {
+//        Section = busiestSection.SectionCode,
+//        Role = "Instructor",
+//        Email = assignment.Instructor.User.Email
+//    });
+//var students = busiestSection.Enrollments
+//    .Where(enrollment => enrollment.EnrollmentStatus.Code == "ENROLLED")
+//    .Select(enrollment => new
+//    {
+//        Section = busiestSection.SectionCode,
+//        Role = "Student",
+//        Email = enrollment.Student.User.Email
+//    });
+//var result = instructors
+//    .UnionBy(students, r => r.Email)
+//    .ToList();
+//foreach (var person in result)
+//{
+//    Console.WriteLine($"{person.Section} | {person.Role} | {person.Email}");
+//}
+
+//Q09 => red flag
+var passedAttempts = db.EnrollmentList
+    .Where(enrollment => enrollment.EnrollmentStatus.Code == "COMPLETED" && enrollment.FinalScore != null)
+    .ToLookup(enrollment => (enrollment.Student, enrollment.Section.Course));
+
+var missingPrerequisites = db.EnrollmentList
+    .Where(enrollment => enrollment.Section.Term.TermCode == "2026-SPRING"
+        && enrollment.EnrollmentStatus.Code == "ENROLLED"
+        && enrollment.Section.Course.Code.StartsWith("CS"))
+    .SelectMany(enrollment => enrollment.Section.Course.Prerequisites
+        .Where(prerequisite => !passedAttempts[(enrollment.Student, prerequisite.PrerequisiteCourse)]
+            .Any(attempt => attempt.FinalScore >= prerequisite.MinimumGradePercent))
+        .Select(prerequisite => new
+        {
+            enrollment.Student.StudentNumber,
+            EnrolledCourse = enrollment.Section.Course.Code,
+            MissingPrerequisite = prerequisite.PrerequisiteCourse.Code,
+            prerequisite.MinimumGradePercent
+        }))
+    .OrderBy(row => row.EnrolledCourse)
+    .ThenBy(row => row.StudentNumber)
     .ToList();
-foreach (var person in result)
+
+
+
+foreach (var row in missingPrerequisites)
 {
-    Console.WriteLine($"{person.Section} | {person.Role} | {person.Email}");
+    Console.WriteLine($"{row.StudentNumber} | {row.EnrolledCourse} | {row.MissingPrerequisite} | {row.MinimumGradePercent}");
 }
