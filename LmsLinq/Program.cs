@@ -103,7 +103,7 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    .OrderByDescending(row => row.owed);
 //foreach (var student in owedStudents)
 //{
-//    Console.WriteLine($"Student Number:{student.studentNumber}  Student Name:{student.name}  Invoices:{student.invoicesCount}  Owed (EGP):{student.owed}");
+//    Console.WriteLine($"Student Number:{student.studentNumber}  Student Name:{student.name}  Invoices:{student.invoicesCount}  Owed (EGP):{student.owed:N0}");
 //}
 
 //Q05
@@ -121,14 +121,18 @@ var invoicesPerTerm = db.AcademicTermList.LeftJoin
     (result,
     term => term.TermCode,
     res => res.Termcode,
-    ( Term ,res)=>new{ Term.TermCode,
-            Invoices = res?.invoicesCount ?? 0,
-            Billed = res?.Billed ?? 0,
-            Collected = res?.Collected ?? 0
-     }
-    ).OrderBy(row => row.TermCode);;
+    (Term, res) => new
+    {
+        Term.StartDate,
+        Term.TermCode,
+        Invoices = res?.invoicesCount ?? 0,
+        Billed = res?.Billed ?? 0,
+        Collected = res?.Collected ?? 0
+    }
+    ).OrderBy(row => row.StartDate);
+
 
 foreach(var row in invoicesPerTerm)
 {
-    Console.WriteLine($"Term:{row.TermCode}    Invoices:{row.Invoices}    Billed (EGP):{row.Billed}    Collected (EGP):{row.Collected}");
+    Console.WriteLine($"Term:{row.TermCode}    Invoices:{row.Invoices}    Billed (EGP):{row.Billed:N0}    Collected (EGP):{row.Collected:N0}");
 }
