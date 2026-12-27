@@ -277,39 +277,52 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"{section.SectionCode}       {section.CourseCode}        {section.Capacity}          {section.Enrolled}        {section.OverBy}");
 //}
 
-//Q11=>intail solution => without CountBy
-var total = db.EnrollmentList.Where(e => e.Section.Term.TermCode == "2025-SPRING"
-    && e.Section.Course.Code.StartsWith("CS")
-    && e.FinalGrade != null).Count();
-var grades = db.EnrollmentList.Select(e=>e.FinalGrade).Distinct().ToList();
+////Q11=>intail solution => without CountBy
+//var total = db.EnrollmentList.Where(e => e.Section.Term.TermCode == "2025-SPRING"
+//    && e.Section.Course.Code.StartsWith("CS")
+//    && e.FinalGrade != null).Count();
+//var grades = db.EnrollmentList.Select(e=>e.FinalGrade).Distinct().ToList();
 
-var Grade_distribution = db.EnrollmentList
-    .Where(e=>e.Section.Term.TermCode== "2025-SPRING"
-    &&  e.Section.Course.Code.StartsWith("CS")
-    && e.FinalGrade!=null)
-    .GroupBy(e => e.FinalGrade)
-    .Select(e => new
-    {
-        grade = e.Key,
-        students = e.Count(),
-        Percent= Math.Round(e.Count()*100.0/total , 1)
+//var Grade_distribution = db.EnrollmentList
+//    .Where(e=>e.Section.Term.TermCode== "2025-SPRING"
+//    &&  e.Section.Course.Code.StartsWith("CS")
+//    && e.FinalGrade!=null)
+//    .GroupBy(e => e.FinalGrade)
+//    .Select(e => new
+//    {
+//        grade = e.Key,
+//        students = e.Count(),
+//        Percent= Math.Round(e.Count()*100.0/total , 1)
 
-    }).OrderBy(row=>row.grade);
-Console.WriteLine("Grade    Students    Percent");
-foreach(var grade in Grade_distribution)
+//    }).OrderBy(row=>row.grade);
+//Console.WriteLine("Grade    Students    Percent");
+//foreach(var grade in Grade_distribution)
+//{
+//    Console.WriteLine($"{grade.grade }      {grade.students}        {grade.Percent}");
+//}
+//Console.WriteLine();
+////Q11=>sol with CountBy
+//var students = db.EnrollmentList
+//    .Where(e => e.Section.Term.TermCode == "2025-SPRING"
+//    && e.Section.Course.Code.StartsWith("CS")
+//    && e.FinalGrade != null)
+//    .CountBy(e => e.FinalGrade!)
+//    .OrderBy(row=>row.Key);
+//foreach(var student in students)
+//{
+//    Console.WriteLine($"{student.Key}      {student.Value}      {Math.Round(student.Value*100.0/total,1)} ");
+//}
+
+//Q12
+var study_path = db.ProgramCourseList
+    .GroupBy(prog=> prog.Program.Code)
+    .Select(group => new { progCode = group.Key,
+            path=group.Select(x=>x.Course.Code)
+            .Take(5)
+            .Aggregate((joined , course)=> joined+"->"+course)
+    }).OrderBy(row=>row.progCode);
+Console.WriteLine("Program Code     Study Path");
+foreach(var course in study_path)
 {
-    Console.WriteLine($"{grade.grade }      {grade.students}        {grade.Percent}");
+    Console.WriteLine($"{course.progCode}            {course.path}");
 }
-Console.WriteLine();
-//Q11=>sol with CountBy
-var students = db.EnrollmentList
-    .Where(e => e.Section.Term.TermCode == "2025-SPRING"
-    && e.Section.Course.Code.StartsWith("CS")
-    && e.FinalGrade != null)
-    .CountBy(e => e.FinalGrade!)
-    .OrderBy(row=>row.Key);
-foreach(var student in students)
-{
-    Console.WriteLine($"{student.Key}      {student.Value}      {Math.Round(student.Value*100.0/total,1)} ");
-}
-
