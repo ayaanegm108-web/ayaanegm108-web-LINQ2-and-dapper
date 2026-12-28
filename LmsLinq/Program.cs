@@ -313,16 +313,49 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"{student.Key}      {student.Value}      {Math.Round(student.Value*100.0/total,1)} ");
 //}
 
-//Q12
-var study_path = db.ProgramCourseList
-    .GroupBy(prog=> prog.Program.Code)
-    .Select(group => new { progCode = group.Key,
-            path=group.Select(x=>x.Course.Code)
-            .Take(5)
-            .Aggregate((joined , course)=> joined+"->"+course)
-    }).OrderBy(row=>row.progCode);
-Console.WriteLine("Program Code     Study Path");
-foreach(var course in study_path)
+////Q12
+//var study_path = db.ProgramCourseList
+//    .GroupBy(prog=> prog.Program.Code)
+//    .Select(group => new { progCode = group.Key,
+//            path=group.Select(x=>x.Course.Code)
+//            .Take(5)
+//            .Aggregate((joined , course)=> joined+"->"+course)
+//    }).OrderBy(row=>row.progCode);
+//Console.WriteLine("Program Code     Study Path");
+//foreach(var course in study_path)
+//{
+//    Console.WriteLine($"{course.progCode}            {course.path}");
+//}
+
+
+
+//Q13
+var studentCountPerCourse = db.EnrollmentList
+    .Where(e => e.Section.Term.TermCode == "2026-SPRING"
+    && e.Section.Course.Code.StartsWith("CS"))
+    .GroupBy(e=>new { e.Section.Course.Code , e.SectionId})
+    //.CountBy(e => e.Section.CourseId)
+    .Select(g => new
+    {
+        g.Key.Code,
+        studentCount=g.Count(),
+        section=g.Key.SectionId
+    });
+
+var BusiestAndQuietestSection = db.SectionList
+    .Where(Section => Section.Term.TermCode == "2026-SPRING"
+    && Section.Course.Code.StartsWith("CS"))
+    .GroupBy(section => section.Course.Code)
+    .Select(group => new
+    {
+        CourseCode = group.Key,
+        Busiest = group.MaxBy(section => section.Enrollments.Count()),
+        Quietest = group.MinBy(section => section.Enrollments.Count())
+    })
+    .OrderBy(row => row.CourseCode);
+
+Console.WriteLine("Course Code      Busiest Section            Students  Quietest Section Students");
+foreach(var section in BusiestAndQuietestSection)
 {
-    Console.WriteLine($"{course.progCode}            {course.path}");
+    Console.WriteLine($"{section.CourseCode}             {section.Busiest.SectionCode}                   {section.Busiest.Enrollments.Count}         {section.Quietest.SectionCode}         {section.Quietest.Enrollments.Count}");
 }
