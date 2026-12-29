@@ -386,30 +386,70 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //}
 
 
-//Q15
-var leaderboard = db.StudentList
-    .Where(student => student.CurrentGpa != null)
-    .OrderByDescending(student => student.CurrentGpa)
-    .ThenBy(student => student.StudentNumber)
-    .Index()
-    .Select(row => new
+////Q15
+//var leaderboard = db.StudentList
+//    .Where(student => student.CurrentGpa != null)
+//    .OrderByDescending(student => student.CurrentGpa)
+//    .ThenBy(student => student.StudentNumber)
+//    .Index()
+//    .Select(row => new
+//    {
+//        Rank = row.Index + 1,
+//        row.Item.StudentNumber,
+//        StudentName = row.Item.User.FirstName + " " + row.Item.User.LastName,
+//        row.Item.CurrentGpa
+//    })
+//    .ToList();
+
+//var page3 = leaderboard.Skip(20).Take(10); // p1=10 , page2=10+10=20 , page3 after page2(after 20) and just take 10
+//var rankHundred = leaderboard.ElementAtOrDefault(99);
+
+//foreach (var row in page3)
+//{
+//    Console.WriteLine($"{row.Rank}   {row.StudentNumber}   {row.StudentName}   {row.CurrentGpa:F2}");
+//}
+
+//if (rankHundred != null) // at rank 100
+//{
+//    Console.WriteLine($"{rankHundred.Rank}   {rankHundred.StudentNumber}   {rankHundred.StudentName}   {rankHundred.CurrentGpa:F2}");
+//}
+
+//Q16
+var most_graded_course = db.EnrollmentList
+    .Where(en=>en.FinalScore!=null)
+    .GroupBy(en => en.Section.CourseId)
+    .OrderByDescending(GROUP => GROUP.Count())
+    .First();
+
+
+var termAverages = most_graded_course
+    .GroupBy(enrollment => enrollment.Section.Term)
+    .OrderBy(termGroup => termGroup.Key.StartDate)
+    .Select(termGroup => new
     {
-        Rank = row.Index + 1,
-        row.Item.StudentNumber,
-        StudentName = row.Item.User.FirstName + " " + row.Item.User.LastName,
-        row.Item.CurrentGpa
+        termGroup.Key.TermCode,
+        AverageScore = termGroup.Average(enrollment => enrollment.FinalScore!.Value)
+    })
+    .TakeLast(5)
+    .ToList();
+
+var courseCode = most_graded_course.First().Section.Course.Code;
+
+var result= termAverages
+    .Zip(termAverages.Skip(1), (previousTerm, currentTerm) => new
+    {
+        CourseCode = courseCode,
+        Term = currentTerm.TermCode,
+        currentTerm.AverageScore,
+        Change = currentTerm.AverageScore - previousTerm.AverageScore
     })
     .ToList();
 
-var page3 = leaderboard.Skip(20).Take(10); // p1=10 , page2=10+10=20 , page3 after page2(after 20) and just take 10
-var rankHundred = leaderboard.ElementAtOrDefault(99);
 
-foreach (var row in page3)
-{
-    Console.WriteLine($"{row.Rank}   {row.StudentNumber}   {row.StudentName}   {row.CurrentGpa:F2}");
-}
+Console.WriteLine($"{"Course Code"} {"Term"}        {"Average Score"}       {"Change"}");
 
-if (rankHundred != null) // at rank 100
+foreach (var row in result)
 {
-    Console.WriteLine($"{rankHundred.Rank}   {rankHundred.StudentNumber}   {rankHundred.StudentName}   {rankHundred.CurrentGpa:F2}");
+    Console.WriteLine(
+        $"{row.CourseCode}      {row.Term}      {row.AverageScore:F2}        {row.Change,10:+0.00;-0.00;0.00}");
 }
