@@ -431,38 +431,65 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 //    await PayAsync(await RemainingAsync());
 //}
 
-//D09
+////D09
+//{
+//    using var connection = new SqlConnection(ConnectionString);
+
+//    var stats = await connection.QueryAsync<TermStats>(
+//        """
+//        SELECT CONCAT(t.TermCode, ' ', t.AcademicYear) AS TermCode,
+//               COUNT(*) AS Enrolled,
+//               SUM(CASE WHEN es.Code = @Completed THEN 1 ELSE 0 END) AS Completed,
+//               SUM(CASE WHEN es.Code = @Failed THEN 1 ELSE 0 END) AS Failed,
+//               AVG(e.FinalScore) AS AverageScore
+//        FROM delivery.Enrollments AS e
+//        INNER JOIN ref.EnrollmentStatuses AS es ON es.Id = e.EnrollmentStatusId
+//        INNER JOIN delivery.Sections AS s ON s.Id = e.SectionId
+//        INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
+//        INNER JOIN delivery.AcademicTerms AS t ON t.Id = s.TermId
+//        WHERE c.Code = @CourseCode
+//        GROUP BY t.Id, t.TermCode, t.AcademicYear, t.StartDate
+//        HAVING COUNT(*) >= @MinEnrolled
+//        ORDER BY t.StartDate;
+//        """,
+//        new { CourseCode = "CS101", Completed = "COMPLETED", Failed = "FAILED", MinEnrolled = 20 },
+//        commandTimeout: 180);
+
+//    Console.WriteLine();
+//    Console.WriteLine($"{"Term",-16}{"Enrolled",-12}{"Completed",-12}{"Failed",-10}Average Score");
+
+//    foreach (var x in stats)
+//        Console.WriteLine($"{x.TermCode,-16}{x.Enrolled,-12}{x.Completed,-12}{x.Failed,-10}{x.AverageScore:0.00}");
+//}
+
+
+
+//D10
 {
     using var connection = new SqlConnection(ConnectionString);
 
-    var stats = await connection.QueryAsync<TermStats>(
-        """
-        SELECT CONCAT(t.TermCode, ' ', t.AcademicYear) AS TermCode,
-               COUNT(*) AS Enrolled,
-               SUM(CASE WHEN es.Code = @Completed THEN 1 ELSE 0 END) AS Completed,
-               SUM(CASE WHEN es.Code = @Failed THEN 1 ELSE 0 END) AS Failed,
-               AVG(e.FinalScore) AS AverageScore
-        FROM delivery.Enrollments AS e
-        INNER JOIN ref.EnrollmentStatuses AS es ON es.Id = e.EnrollmentStatusId
-        INNER JOIN delivery.Sections AS s ON s.Id = e.SectionId
-        INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
-        INNER JOIN delivery.AcademicTerms AS t ON t.Id = s.TermId
-        WHERE c.Code = @CourseCode
-        GROUP BY t.Id, t.TermCode, t.AcademicYear, t.StartDate
-        HAVING COUNT(*) >= @MinEnrolled
-        ORDER BY t.StartDate;
-        """,
-        new { CourseCode = "CS101", Completed = "COMPLETED", Failed = "FAILED", MinEnrolled = 20 },
-        commandTimeout: 180);
+    // Step1
+    string[] codes = ["CS999", "OLD101", "OLD102"];
 
     Console.WriteLine();
-    Console.WriteLine($"{"Term",-16}{"Enrolled",-12}{"Completed",-12}{"Failed",-10}Average Score");
 
-    foreach (var x in stats)
-        Console.WriteLine($"{x.TermCode,-16}{x.Enrolled,-12}{x.Completed,-12}{x.Failed,-10}{x.AverageScore:0.00}");
+    // Step 
+    for (var run = 1; run <= 2; run++)
+    {
+        // step2
+        var retired = await connection.ExecuteAsync(
+            """
+            UPDATE academic.Courses
+            SET IsActive = 0
+            WHERE Code IN @Codes AND IsActive = 1;
+            """,
+            new { Codes = codes });
+
+        // step3
+        var word = retired == 1 ? "course" : "courses";
+        Console.WriteLine($"{(run == 1 ? "first" : "second"),-10}{retired} {word} retired");
+    }
 }
-
-
 
 
 record CourseRow(string Code, string Title, decimal CreditHours, string DepartmentName);
