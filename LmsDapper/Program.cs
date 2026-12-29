@@ -322,115 +322,145 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 //    }
 //}
 
-//D08
+////D08
+//{
+//    using var connection = new SqlConnection(ConnectionString);
+//    await connection.OpenAsync();
+
+//    // Step 2: oldest unpaid invoice
+//    var invoice = await connection.QueryFirstAsync<InvoiceToPay>(
+//        """
+//        SELECT TOP (1) Id, InvoiceNumber, CurrencyCode
+//        FROM finance.Invoices
+//        WHERE Status <> @PaidStatus
+//          AND TotalAmount > PaidAmount
+//          AND IssuedAtUtc IS NOT NULL
+//        ORDER BY IssuedAtUtc, Id;
+//        """,
+//        new { PaidStatus = 3 },
+//        commandTimeout: 180);
+
+//    // Required columns: copied from the latest payment
+//    var defaults = await connection.QueryFirstAsync<PaymentDefaults>(
+//        """
+//        SELECT TOP (1) PaymentMethodId, CreatedByUserId
+//        FROM finance.Payments
+//        ORDER BY Id DESC;
+//        """);
+
+//    Task<decimal> RemainingAsync() => connection.ExecuteScalarAsync<decimal>(
+//        "SELECT TotalAmount - PaidAmount FROM finance.Invoices WHERE Id = @Id;",
+//        new { invoice.Id });
+
+//    async Task PayAsync(decimal amount)
+//    {
+//        // step 1
+//        if (amount <= 0)
+//        {
+//            Console.WriteLine("rejected: amount must be more than 0");
+//            return;
+//        }
+
+//        // step 3
+//        using var transaction = connection.BeginTransaction();
+
+//        var paymentId = await connection.ExecuteScalarAsync<long>(
+//            """
+//            INSERT INTO finance.Payments
+//                (InvoiceId, PaymentMethodId, Amount, CurrencyCode, PaidAtUtc, CreatedByUserId, Status)
+//            OUTPUT INSERTED.Id
+//            VALUES
+//                (@InvoiceId, @PaymentMethodId, @Amount, @CurrencyCode, SYSUTCDATETIME(), @CreatedByUserId, @Status);
+//            """,
+//            new
+//            {
+//                InvoiceId = invoice.Id,
+//                defaults.PaymentMethodId,
+//                Amount = amount,
+//                invoice.CurrencyCode,
+//                defaults.CreatedByUserId,
+//                Status = 2
+//            },
+//            transaction);
+
+//        // Step 4
+//        var rows = await connection.ExecuteAsync(
+//            """
+//            UPDATE finance.Invoices
+//            SET PaidAmount = PaidAmount + @Amount
+//            WHERE Id = @Id AND TotalAmount - PaidAmount >= @Amount;
+//            """,
+//            new { invoice.Id, Amount = amount },
+//            transaction);
+
+//        // step 5
+//        if (rows == 0)
+//        {
+//            transaction.Rollback();
+
+//            // step 6
+//            var count = await connection.ExecuteScalarAsync<int>(
+//                "SELECT COUNT(*) FROM finance.Payments WHERE InvoiceId = @Id;",
+//                new { invoice.Id });
+
+//            Console.WriteLine($"rolled back: payment is more than the remaining amount (payments still {count})");
+//            return;
+//        }
+
+//        var closed = await connection.ExecuteAsync(
+//            """
+//            UPDATE finance.Invoices
+//            SET Status = @PaidStatus
+//            WHERE Id = @Id AND TotalAmount = PaidAmount;
+//            """,
+//            new { invoice.Id, PaidStatus = 3 },
+//            transaction);
+
+//        transaction.Commit();
+
+//        Console.WriteLine(closed == 1
+//            ? $"payment {paymentId} recorded, invoice {invoice.InvoiceNumber} is fully paid"
+//            : $"payment {paymentId} recorded, remaining {await RemainingAsync():N2} {invoice.CurrencyCode}");
+//    }
+
+
+//    Console.WriteLine();
+//    await PayAsync(500);
+//    await PayAsync(await RemainingAsync() + 1);
+//    await PayAsync(0);
+//    await PayAsync(await RemainingAsync());
+//}
+
+//D09
 {
     using var connection = new SqlConnection(ConnectionString);
-    await connection.OpenAsync();
 
-    // Step 2: oldest unpaid invoice
-    var invoice = await connection.QueryFirstAsync<InvoiceToPay>(
+    var stats = await connection.QueryAsync<TermStats>(
         """
-        SELECT TOP (1) Id, InvoiceNumber, CurrencyCode
-        FROM finance.Invoices
-        WHERE Status <> @PaidStatus
-          AND TotalAmount > PaidAmount
-          AND IssuedAtUtc IS NOT NULL
-        ORDER BY IssuedAtUtc, Id;
+        SELECT CONCAT(t.TermCode, ' ', t.AcademicYear) AS TermCode,
+               COUNT(*) AS Enrolled,
+               SUM(CASE WHEN es.Code = @Completed THEN 1 ELSE 0 END) AS Completed,
+               SUM(CASE WHEN es.Code = @Failed THEN 1 ELSE 0 END) AS Failed,
+               AVG(e.FinalScore) AS AverageScore
+        FROM delivery.Enrollments AS e
+        INNER JOIN ref.EnrollmentStatuses AS es ON es.Id = e.EnrollmentStatusId
+        INNER JOIN delivery.Sections AS s ON s.Id = e.SectionId
+        INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
+        INNER JOIN delivery.AcademicTerms AS t ON t.Id = s.TermId
+        WHERE c.Code = @CourseCode
+        GROUP BY t.Id, t.TermCode, t.AcademicYear, t.StartDate
+        HAVING COUNT(*) >= @MinEnrolled
+        ORDER BY t.StartDate;
         """,
-        new { PaidStatus = 3 },
+        new { CourseCode = "CS101", Completed = "COMPLETED", Failed = "FAILED", MinEnrolled = 20 },
         commandTimeout: 180);
 
-    // Required columns: copied from the latest payment
-    var defaults = await connection.QueryFirstAsync<PaymentDefaults>(
-        """
-        SELECT TOP (1) PaymentMethodId, CreatedByUserId
-        FROM finance.Payments
-        ORDER BY Id DESC;
-        """);
-
-    Task<decimal> RemainingAsync() => connection.ExecuteScalarAsync<decimal>(
-        "SELECT TotalAmount - PaidAmount FROM finance.Invoices WHERE Id = @Id;",
-        new { invoice.Id });
-
-    async Task PayAsync(decimal amount)
-    {
-        // step 1
-        if (amount <= 0)
-        {
-            Console.WriteLine("rejected: amount must be more than 0");
-            return;
-        }
-
-        // step 3
-        using var transaction = connection.BeginTransaction();
-
-        var paymentId = await connection.ExecuteScalarAsync<long>(
-            """
-            INSERT INTO finance.Payments
-                (InvoiceId, PaymentMethodId, Amount, CurrencyCode, PaidAtUtc, CreatedByUserId, Status)
-            OUTPUT INSERTED.Id
-            VALUES
-                (@InvoiceId, @PaymentMethodId, @Amount, @CurrencyCode, SYSUTCDATETIME(), @CreatedByUserId, @Status);
-            """,
-            new
-            {
-                InvoiceId = invoice.Id,
-                defaults.PaymentMethodId,
-                Amount = amount,
-                invoice.CurrencyCode,
-                defaults.CreatedByUserId,
-                Status = 2
-            },
-            transaction);
-
-        // Step 4
-        var rows = await connection.ExecuteAsync(
-            """
-            UPDATE finance.Invoices
-            SET PaidAmount = PaidAmount + @Amount
-            WHERE Id = @Id AND TotalAmount - PaidAmount >= @Amount;
-            """,
-            new { invoice.Id, Amount = amount },
-            transaction);
-
-        // step 5
-        if (rows == 0)
-        {
-            transaction.Rollback();
-
-            // step 6
-            var count = await connection.ExecuteScalarAsync<int>(
-                "SELECT COUNT(*) FROM finance.Payments WHERE InvoiceId = @Id;",
-                new { invoice.Id });
-
-            Console.WriteLine($"rolled back: payment is more than the remaining amount (payments still {count})");
-            return;
-        }
-
-        var closed = await connection.ExecuteAsync(
-            """
-            UPDATE finance.Invoices
-            SET Status = @PaidStatus
-            WHERE Id = @Id AND TotalAmount = PaidAmount;
-            """,
-            new { invoice.Id, PaidStatus = 3 },
-            transaction);
-
-        transaction.Commit();
-
-        Console.WriteLine(closed == 1
-            ? $"payment {paymentId} recorded, invoice {invoice.InvoiceNumber} is fully paid"
-            : $"payment {paymentId} recorded, remaining {await RemainingAsync():N2} {invoice.CurrencyCode}");
-    }
-
-
     Console.WriteLine();
-    await PayAsync(500);
-    await PayAsync(await RemainingAsync() + 1);
-    await PayAsync(0);
-    await PayAsync(await RemainingAsync());
-}
+    Console.WriteLine($"{"Term",-16}{"Enrolled",-12}{"Completed",-12}{"Failed",-10}Average Score");
 
+    foreach (var x in stats)
+        Console.WriteLine($"{x.TermCode,-16}{x.Enrolled,-12}{x.Completed,-12}{x.Failed,-10}{x.AverageScore:0.00}");
+}
 
 
 
@@ -441,3 +471,4 @@ record Dashboard(int ActiveStudents, int OpenSections, int UnpaidInvoices);
 record SectionRow(string SectionCode, string Code, string Title, int Students);
 record InvoiceToPay(long Id, string InvoiceNumber, string CurrencyCode);
 record PaymentDefaults(byte PaymentMethodId, long CreatedByUserId);
+record TermStats(string TermCode, int Enrolled, int Completed, int Failed, decimal? AverageScore);
