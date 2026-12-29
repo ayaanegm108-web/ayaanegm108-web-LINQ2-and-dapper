@@ -484,33 +484,63 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //        $"{student.StudentNumber}       {student.Name}      {student.OpenInvoices}      {student.Remaining}     ");
 //}
 
-//Q18
-/*NOTES
- 
- .Where(en => en.EnrollmentStatus.Code == "DROPPED" ==> الترتسيب غلط خلي بالك
-|| en.EnrollmentStatus.Code == "WITHDRAWN")         =>لازم ازل حاجه ارتب واعمل distinct بحيث يكون معايا اخر enrollment وبعدها اشوف الشرط
-    .OrderByDescending(en => en.EnrolledAtUtc)
-    .DistinctBy(en => en.StudentId)
- 
- */
-var at_Risk_students = db.EnrollmentList
-   .OrderByDescending(enrollment => enrollment.EnrolledAtUtc)
-   .ThenByDescending(enrollment => enrollment.Id)
-    .DistinctBy(enrollment => enrollment.StudentId)
-    .Where(enrollment => enrollment.EnrollmentStatus.Code == "DROPPED"
-                      || enrollment.EnrollmentStatus.Code == "WITHDRAWN")
-    .Select(en => new
-    {
-        en.Student.StudentNumber,
-        en.Section.Course.Code,
-        status=en.EnrollmentStatus.Name,
-        en.EnrolledAtUtc
-    })
-    .OrderBy(row => row.StudentNumber)
-    .ToList();
-Console.WriteLine($"{"Student Number"}  {"Course Code"}  {"Status"}     {"Enrolled On"}");
+////Q18
+///*NOTES
 
-foreach (var en in at_Risk_students)
+// .Where(en => en.EnrollmentStatus.Code == "DROPPED" ==> الترتسيب غلط خلي بالك
+//|| en.EnrollmentStatus.Code == "WITHDRAWN")         =>لازم ازل حاجه ارتب واعمل distinct بحيث يكون معايا اخر enrollment وبعدها اشوف الشرط
+//    .OrderByDescending(en => en.EnrolledAtUtc)
+//    .DistinctBy(en => en.StudentId)
+
+// */
+//var at_Risk_students = db.EnrollmentList
+//   .OrderByDescending(enrollment => enrollment.EnrolledAtUtc)
+//   .ThenByDescending(enrollment => enrollment.Id)
+//    .DistinctBy(enrollment => enrollment.StudentId)
+//    .Where(enrollment => enrollment.EnrollmentStatus.Code == "DROPPED"
+//                      || enrollment.EnrollmentStatus.Code == "WITHDRAWN")
+//    .Select(en => new
+//    {
+//        en.Student.StudentNumber,
+//        en.Section.Course.Code,
+//        status=en.EnrollmentStatus.Name,
+//        en.EnrolledAtUtc
+//    })
+//    .OrderBy(row => row.StudentNumber)
+//    .ToList();
+//Console.WriteLine($"{"Student Number"}  {"Course Code"}  {"Status"}     {"Enrolled On"}");
+
+//foreach (var en in at_Risk_students)
+//{
+//    Console.WriteLine($"{en.StudentNumber}       {en.Code}        {en.status}   {en.EnrolledAtUtc:yyyy-MM-dd}");
+//}
+
+
+//Q19
+
+var Ten_hardest_multiple_choice_questions = db.AttemptAnswerList
+    .Where(answer => answer.SelectedChoiceId != null)
+    .GroupBy(attemp => attemp.Question.Id)
+    .Where(questionGroup => questionGroup.Count() >= 50)
+
+    .Select(group => new 
+    {
+        QuestionId=group.First().Question.Id,
+        Prompt=group.First().Question.Prompt,
+        Answers = group.Count(),
+        CorrectPercent = group.Average(answer => answer.SelectedChoice!.IsCorrect ? 100.0 : 0.0)
+    })
+    .OrderBy(question => question.CorrectPercent)
+    .ThenBy(question => question.QuestionId)
+    .Take(10);
+
+Console.WriteLine("Question Id      Prompt (first 30 chars)                     Answers     Correct");
+foreach (var q in Ten_hardest_multiple_choice_questions)
 {
-    Console.WriteLine($"{en.StudentNumber}       {en.Code}        {en.status}   {en.EnrolledAtUtc:yyyy-MM-dd}");
+    var shortPrompt = q.Prompt.Length > 30
+        ? q.Prompt.Substring(0, 30) + "…"
+        : q.Prompt;
+    Console.WriteLine($"{q.QuestionId}             {shortPrompt}                {q.Answers}           {Math.Round(q.CorrectPercent,1)}%");
+
 }
+
