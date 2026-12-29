@@ -6,6 +6,11 @@ using System.Diagnostics;
 const string ConnectionString =
     "Server=.\\SQLEXPRESS;Database=LmsTrainingLab;Trusted_Connection=True;TrustServerCertificate=True";
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+
+// B01
+await BulkJob.RunAsync(ConnectionString);
+return;
+
 //// D01
 //Console.WriteLine($"{"Page",-6}{"Course Code",-14}{"Course Title",-45}{"Credit Hours",-14}Department");
 //await PrintPageAsync(1, "CS", "data", 3);
