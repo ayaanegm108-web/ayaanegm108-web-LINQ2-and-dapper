@@ -242,7 +242,40 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 //    Console.WriteLine($"\nold: {oldMs} ms | new: {watch.ElapsedMilliseconds} ms");
 //}
 
-//Q06
+////Q06
+//{
+//    using var connection = new SqlConnection(ConnectionString);
+
+//    var currentTermId = await connection.QueryFirstAsync<int>(
+//        """
+//        SELECT TOP (1) Id FROM delivery.AcademicTerms
+//        WHERE Status = @Status
+//        ORDER BY StartDate DESC;
+//        """,
+//        new { Status = 1 });
+
+//    var sections = await connection.QueryAsync<Section, Course, Section>(
+//        """
+//        SELECT s.Id, s.SectionCode, s.CourseId,
+//               c.Id, c.Code, c.Title
+//        FROM delivery.Sections AS s
+//        INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
+//        WHERE s.TermId = @TermId
+//        ORDER BY s.Id;
+//        """,
+//        (section, course) =>
+//        {
+//            section.Course = course;
+//            return section;
+//        },
+//        new { TermId = currentTermId });
+
+//    Console.WriteLine();
+//    foreach (var section in sections)
+//        Console.WriteLine($"{section.SectionCode} → {section.Course.Title}");
+//}
+
+//D07
 {
     using var connection = new SqlConnection(ConnectionString);
 
@@ -254,26 +287,46 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
         """,
         new { Status = 1 });
 
-    var sections = await connection.QueryAsync<Section, Course, Section>(
+    var invoices = await connection.QueryAsync<Invoice, StudentProfile, User, Invoice>(
         """
-        SELECT s.Id, s.SectionCode, s.CourseId,
-               c.Id, c.Code, c.Title
-        FROM delivery.Sections AS s
-        INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
-        WHERE s.TermId = @TermId
-        ORDER BY s.Id;
+        SELECT TOP (10)
+               i.Id, i.InvoiceNumber, i.TotalAmount, i.PaidAmount,
+               s.StudentNumber,
+               u.FirstName, u.LastName, u.Email
+        FROM finance.Invoices AS i
+        INNER JOIN [identity].StudentProfiles AS s ON s.Id = i.StudentId
+        INNER JOIN [identity].Users AS u ON u.Id = s.UserId
+        WHERE i.TermId = @TermId
+          AND i.Status <> @PaidStatus
+          AND i.TotalAmount > i.PaidAmount
+        ORDER BY i.TotalAmount - i.PaidAmount DESC;
         """,
-        (section, course) =>
+        (invoice, student, user) =>
         {
-            section.Course = course;
-            return section;
+            student.User = user;
+            invoice.Student = student;
+            return invoice;
         },
-        new { TermId = currentTermId });
+        new { TermId = currentTermId, PaidStatus = 3 },
+        splitOn: "StudentNumber,FirstName",
+        commandTimeout: 180);
 
     Console.WriteLine();
-    foreach (var section in sections)
-        Console.WriteLine($"{section.SectionCode} → {section.Course.Title}");
+    Console.WriteLine($"{"Invoice Number",-22}{"Student Number",-18}{"Student Name",-28}{"Email",-40}Remaining (EGP)");
+
+    foreach (var i in invoices)
+    {
+        var u = i.Student.User;
+        var fullName = $"{u.FirstName} {u.LastName}";
+        Console.WriteLine($"{i.InvoiceNumber,-22}{i.Student.StudentNumber,-18}{fullName,-28}{u.Email,-40}{i.TotalAmount - i.PaidAmount:N2}");
+    }
 }
+
+
+
+
+
+
 
 record CourseRow(string Code, string Title, decimal CreditHours, string DepartmentName);
 record CourseCheck(string Code, string Title, decimal CreditHours);
