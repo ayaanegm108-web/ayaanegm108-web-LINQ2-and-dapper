@@ -454,32 +454,63 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //        $"{row.CourseCode}      {row.Term}      {row.AverageScore:F2}        {row.Change,10:+0.00;-0.00;0.00}");
 //}
 
-//Q17
+////Q17
 
-var walletStudentIds = db.PaymentList
-    .Where(payment => payment.PaymentMethod.Code == "WALLET")
-    .Select(payment => payment.Invoice.StudentId)
-    .ToHashSet();
+//var walletStudentIds = db.PaymentList
+//    .Where(payment => payment.PaymentMethod.Code == "WALLET")
+//    .Select(payment => payment.Invoice.StudentId)
+//    .ToHashSet();
 
-var students = db.InvoiceList
-    .Where(invoice => walletStudentIds.Contains(invoice.StudentId)
-                   && invoice.TotalAmount > invoice.PaidAmount)
-    .GroupBy(invoice => invoice.StudentId)
-    .Select(studentGroup => new
+//var students = db.InvoiceList
+//    .Where(invoice => walletStudentIds.Contains(invoice.StudentId)
+//                   && invoice.TotalAmount > invoice.PaidAmount)
+//    .GroupBy(invoice => invoice.StudentId)
+//    .Select(studentGroup => new
+//    {
+//        studentGroup.First().Student.StudentNumber,
+//        Name = studentGroup.First().Student.User.FirstName + " " +
+//               studentGroup.First().Student.User.LastName,
+//        OpenInvoices = studentGroup.Count(),
+//        Remaining = studentGroup.Sum(invoice => invoice.TotalAmount - invoice.PaidAmount)
+//    })
+//    .OrderByDescending(student => student.Remaining)
+//    .ThenBy(student => student.StudentNumber)
+//    .ToList();
+
+//Console.WriteLine($"{"Student Number"}  {"Student Name"}    {"Open Invoices"}   {"Remaining (EGP)"}");
+//foreach (var student in students)
+//{
+//    Console.WriteLine(
+//        $"{student.StudentNumber}       {student.Name}      {student.OpenInvoices}      {student.Remaining}     ");
+//}
+
+//Q18
+/*NOTES
+ 
+ .Where(en => en.EnrollmentStatus.Code == "DROPPED" ==> الترتسيب غلط خلي بالك
+|| en.EnrollmentStatus.Code == "WITHDRAWN")         =>لازم ازل حاجه ارتب واعمل distinct بحيث يكون معايا اخر enrollment وبعدها اشوف الشرط
+    .OrderByDescending(en => en.EnrolledAtUtc)
+    .DistinctBy(en => en.StudentId)
+ 
+ */
+var at_Risk_students = db.EnrollmentList
+   .OrderByDescending(enrollment => enrollment.EnrolledAtUtc)
+   .ThenByDescending(enrollment => enrollment.Id)
+    .DistinctBy(enrollment => enrollment.StudentId)
+    .Where(enrollment => enrollment.EnrollmentStatus.Code == "DROPPED"
+                      || enrollment.EnrollmentStatus.Code == "WITHDRAWN")
+    .Select(en => new
     {
-        studentGroup.First().Student.StudentNumber,
-        Name = studentGroup.First().Student.User.FirstName + " " +
-               studentGroup.First().Student.User.LastName,
-        OpenInvoices = studentGroup.Count(),
-        Remaining = studentGroup.Sum(invoice => invoice.TotalAmount - invoice.PaidAmount)
+        en.Student.StudentNumber,
+        en.Section.Course.Code,
+        status=en.EnrollmentStatus.Name,
+        en.EnrolledAtUtc
     })
-    .OrderByDescending(student => student.Remaining)
-    .ThenBy(student => student.StudentNumber)
+    .OrderBy(row => row.StudentNumber)
     .ToList();
+Console.WriteLine($"{"Student Number"}  {"Course Code"}  {"Status"}     {"Enrolled On"}");
 
-Console.WriteLine($"{"Student Number"}  {"Student Name"}    {"Open Invoices"}   {"Remaining (EGP)"}");
-foreach (var student in students)
+foreach (var en in at_Risk_students)
 {
-    Console.WriteLine(
-        $"{student.StudentNumber}       {student.Name}      {student.OpenInvoices}      {student.Remaining}     ");
+    Console.WriteLine($"{en.StudentNumber}       {en.Code}        {en.status}   {en.EnrolledAtUtc:yyyy-MM-dd}");
 }
