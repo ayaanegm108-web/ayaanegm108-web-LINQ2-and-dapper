@@ -94,7 +94,7 @@ Console.WriteLine("\nOutput");
 await LoginAsync(existingEmail);
 await LoginAsync("Aya@simulation.academy");
 
-// D03
+//D03
 using (var connection = new SqlConnection(ConnectionString))
 {
     Console.WriteLine();
@@ -149,5 +149,38 @@ using (var connection = new SqlConnection(ConnectionString))
 
     Console.WriteLine($"{course.Code} | {course.Title} | {course.CreditHours:0.##} h");
 }
+
+//D04
+// D04
+using (var connection = new SqlConnection(ConnectionString))
+{
+    var dashboard = await connection.QuerySingleAsync<Dashboard>(
+        """
+        SELECT
+            (SELECT COUNT(*)
+             FROM [identity].StudentProfiles AS s
+             INNER JOIN [identity].Users AS u ON u.Id = s.UserId
+             WHERE u.Status = @ActiveUser) AS ActiveStudents,
+
+            (SELECT COUNT(*)
+             FROM delivery.Sections
+             WHERE Status = @OpenSection
+               AND TermId = (SELECT TOP (1) Id
+                             FROM delivery.AcademicTerms
+                             WHERE Status = @CurrentTerm
+                             ORDER BY StartDate DESC)) AS OpenSections,
+
+            (SELECT COUNT(*)
+             FROM finance.Invoices
+             WHERE Status <> @PaidInvoice) AS UnpaidInvoices;
+        """,
+        new { ActiveUser = 1, OpenSection = 2, CurrentTerm = 1, PaidInvoice = 3 },
+        commandTimeout: 180);
+
+    Console.WriteLine();
+    Console.WriteLine($"{"Active Students",-18}{"Open Sections",-16}Unpaid Invoices");
+    Console.WriteLine($"{dashboard.ActiveStudents,-18}{dashboard.OpenSections,-16}{dashboard.UnpaidInvoices}");
+}
 record CourseRow(string Code, string Title, decimal CreditHours, string DepartmentName);
 record CourseCheck(string Code, string Title, decimal CreditHours);
+record Dashboard(int ActiveStudents, int OpenSections, int UnpaidInvoices);
