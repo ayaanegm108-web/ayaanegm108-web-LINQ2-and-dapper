@@ -516,31 +516,67 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //}
 
 
-//Q19
+////Q19
 
-var Ten_hardest_multiple_choice_questions = db.AttemptAnswerList
-    .Where(answer => answer.SelectedChoiceId != null)
-    .GroupBy(attemp => attemp.Question.Id)
-    .Where(questionGroup => questionGroup.Count() >= 50)
+//var Ten_hardest_multiple_choice_questions = db.AttemptAnswerList
+//    .Where(answer => answer.SelectedChoiceId != null)
+//    .GroupBy(attemp => attemp.Question.Id)
+//    .Where(questionGroup => questionGroup.Count() >= 50)
 
-    .Select(group => new 
+//    .Select(group => new 
+//    {
+//        QuestionId=group.First().Question.Id,
+//        Prompt=group.First().Question.Prompt,
+//        Answers = group.Count(),
+//        CorrectPercent = group.Average(answer => answer.SelectedChoice!.IsCorrect ? 100.0 : 0.0)
+//    })
+//    .OrderBy(question => question.CorrectPercent)
+//    .ThenBy(question => question.QuestionId)
+//    .Take(10);
+
+//Console.WriteLine("Question Id      Prompt (first 30 chars)                     Answers     Correct");
+//foreach (var q in Ten_hardest_multiple_choice_questions)
+//{
+//    var shortPrompt = q.Prompt.Length > 30
+//        ? q.Prompt.Substring(0, 30) + "…"
+//        : q.Prompt;
+//    Console.WriteLine($"{q.QuestionId}             {shortPrompt}                {q.Answers}           {Math.Round(q.CorrectPercent,1)}%");
+
+//}
+
+//Q20 =>red flag
+var requiredFirstTerm = db.ProgramCourseList
+    .Where(programCourse => programCourse.IsRequired && programCourse.RecommendedTerm == 1);
+
+var passedStudents = db.ProgramMembershipList
+    .Where(membership => membership.IsActive && !membership.IsDeleted)
+    .Where(membership => requiredFirstTerm
+        .Any(programCourse => programCourse.ProgramId == membership.ProgramId))
+    .Where(membership => requiredFirstTerm
+        .Where(programCourse => programCourse.ProgramId == membership.ProgramId)
+        .All(programCourse => db.EnrollmentList.Any(enrollment =>
+            enrollment.StudentId == membership.StudentId &&
+            enrollment.Section.CourseId == programCourse.CourseId &&
+            enrollment.FinalScore >= programCourse.Course.PassingScore)))
+    .Select(membership => new
     {
-        QuestionId=group.First().Question.Id,
-        Prompt=group.First().Question.Prompt,
-        Answers = group.Count(),
-        CorrectPercent = group.Average(answer => answer.SelectedChoice!.IsCorrect ? 100.0 : 0.0)
+        ProgramCode = membership.Program.Code,
+        membership.Student.StudentNumber,
+        StudentName = membership.Student.User.FirstName + " " + membership.Student.User.LastName,
+        FirstTermCourses = requiredFirstTerm
+            .Count(programCourse => programCourse.ProgramId == membership.ProgramId)
     })
-    .OrderBy(question => question.CorrectPercent)
-    .ThenBy(question => question.QuestionId)
-    .Take(10);
+    .OrderBy(student => student.ProgramCode)
+    .ThenBy(student => student.StudentNumber)
+    .ToList();
 
-Console.WriteLine("Question Id      Prompt (first 30 chars)                     Answers     Correct");
-foreach (var q in Ten_hardest_multiple_choice_questions)
+Console.WriteLine($"{"Program Code",-14}{"Student Number",-16}{"Student Name",-28}{"First-Term Courses",18}");
+
+foreach (var student in passedStudents)
 {
-    var shortPrompt = q.Prompt.Length > 30
-        ? q.Prompt.Substring(0, 30) + "…"
-        : q.Prompt;
-    Console.WriteLine($"{q.QuestionId}             {shortPrompt}                {q.Answers}           {Math.Round(q.CorrectPercent,1)}%");
-
+    Console.WriteLine(
+        $"{student.ProgramCode,-14}{student.StudentNumber,-16}{student.StudentName,-28}{student.FirstTermCourses,18}");
 }
+
+
 
