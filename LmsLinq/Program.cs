@@ -360,27 +360,56 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"{section.CourseCode}             {section.Busiest.SectionCode}                   {section.Busiest.Enrollments.Count}         {section.Quietest.SectionCode}         {section.Quietest.Enrollments.Count}");
 //}
 
-//Mistery
-//Q14 =>No data for exams =>you gotta know number of students then split them into halls using chunk ac mentioned
-var halls = db.EnrollmentList
-    .Where(e=>e.Section.Term.TermCode== "2026-SPRING"
-    && e.EnrollmentStatus.Code =="ENROLLED"
-     && e.Section.Course.Code == "CS101")
-    .OrderBy(enrollment => enrollment.Student.User.LastName)
-    .ThenBy(enrollment => enrollment.Student.User.FirstName)
-    .Select(enrollment => enrollment.Student.StudentNumber)
-    .Chunk(40)
-    .Select((hallStudents, hallIndex) => new
+////Mistery
+////Q14 =>No data for exams =>you gotta know number of students then split them into halls using chunk ac mentioned
+//var halls = db.EnrollmentList
+//    .Where(e=>e.Section.Term.TermCode== "2026-SPRING"
+//    && e.EnrollmentStatus.Code =="ENROLLED"
+//     && e.Section.Course.Code == "CS101")
+//    .OrderBy(enrollment => enrollment.Student.User.LastName)
+//    .ThenBy(enrollment => enrollment.Student.User.FirstName)
+//    .Select(enrollment => enrollment.Student.StudentNumber)
+//    .Chunk(40)
+//    .Select((hallStudents, hallIndex) => new
+//    {
+//        Hall = $"Hall {hallIndex + 1}",
+//        SeatsUsed = hallStudents.Length,
+//        FirstStudent = hallStudents.First(),
+//        LastStudent = hallStudents.Last()
+//    })
+//    .ToList();
+//Console.WriteLine("Hall  Seats Used  First Student  Last Student");
+
+//foreach (var hall in halls)
+//{
+//    Console.WriteLine($"{hall.Hall}   {hall.SeatsUsed}        {hall.FirstStudent}    {hall.LastStudent}");
+//}
+
+
+//Q15
+var leaderboard = db.StudentList
+    .Where(student => student.CurrentGpa != null)
+    .OrderByDescending(student => student.CurrentGpa)
+    .ThenBy(student => student.StudentNumber)
+    .Index()
+    .Select(row => new
     {
-        Hall = $"Hall {hallIndex + 1}",
-        SeatsUsed = hallStudents.Length,
-        FirstStudent = hallStudents.First(),
-        LastStudent = hallStudents.Last()
+        Rank = row.Index + 1,
+        row.Item.StudentNumber,
+        StudentName = row.Item.User.FirstName + " " + row.Item.User.LastName,
+        row.Item.CurrentGpa
     })
     .ToList();
-Console.WriteLine("Hall  Seats Used  First Student  Last Student");
 
-foreach (var hall in halls)
+var page3 = leaderboard.Skip(20).Take(10); // p1=10 , page2=10+10=20 , page3 after page2(after 20) and just take 10
+var rankHundred = leaderboard.ElementAtOrDefault(99);
+
+foreach (var row in page3)
 {
-    Console.WriteLine($"{hall.Hall}   {hall.SeatsUsed}        {hall.FirstStudent}    {hall.LastStudent}");
+    Console.WriteLine($"{row.Rank}   {row.StudentNumber}   {row.StudentName}   {row.CurrentGpa:F2}");
+}
+
+if (rankHundred != null) // at rank 100
+{
+    Console.WriteLine($"{rankHundred.Rank}   {rankHundred.StudentNumber}   {rankHundred.StudentName}   {rankHundred.CurrentGpa:F2}");
 }
