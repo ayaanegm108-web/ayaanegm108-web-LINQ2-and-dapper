@@ -275,54 +275,161 @@ Console.OutputEncoding = System.Text.Encoding.UTF8;
 //        Console.WriteLine($"{section.SectionCode} → {section.Course.Title}");
 //}
 
-//D07
+////D07
+//{
+//    using var connection = new SqlConnection(ConnectionString);
+
+//    var currentTermId = await connection.QueryFirstAsync<int>(
+//        """
+//        SELECT TOP (1) Id FROM delivery.AcademicTerms
+//        WHERE Status = @Status
+//        ORDER BY StartDate DESC;
+//        """,
+//        new { Status = 1 });
+
+//    var invoices = await connection.QueryAsync<Invoice, StudentProfile, User, Invoice>(
+//        """
+//        SELECT TOP (10)
+//               i.Id, i.InvoiceNumber, i.TotalAmount, i.PaidAmount,
+//               s.StudentNumber,
+//               u.FirstName, u.LastName, u.Email
+//        FROM finance.Invoices AS i
+//        INNER JOIN [identity].StudentProfiles AS s ON s.Id = i.StudentId
+//        INNER JOIN [identity].Users AS u ON u.Id = s.UserId
+//        WHERE i.TermId = @TermId
+//          AND i.Status <> @PaidStatus
+//          AND i.TotalAmount > i.PaidAmount
+//        ORDER BY i.TotalAmount - i.PaidAmount DESC;
+//        """,
+//        (invoice, student, user) =>
+//        {
+//            student.User = user;
+//            invoice.Student = student;
+//            return invoice;
+//        },
+//        new { TermId = currentTermId, PaidStatus = 3 },
+//        splitOn: "StudentNumber,FirstName",
+//        commandTimeout: 180);
+
+//    Console.WriteLine();
+//    Console.WriteLine($"{"Invoice Number",-22}{"Student Number",-18}{"Student Name",-28}{"Email",-40}Remaining (EGP)");
+
+//    foreach (var i in invoices)
+//    {
+//        var u = i.Student.User;
+//        var fullName = $"{u.FirstName} {u.LastName}";
+//        Console.WriteLine($"{i.InvoiceNumber,-22}{i.Student.StudentNumber,-18}{fullName,-28}{u.Email,-40}{i.TotalAmount - i.PaidAmount:N2}");
+//    }
+//}
+
+//D08
 {
     using var connection = new SqlConnection(ConnectionString);
+    await connection.OpenAsync();
 
-    var currentTermId = await connection.QueryFirstAsync<int>(
+    // Step 2: oldest unpaid invoice
+    var invoice = await connection.QueryFirstAsync<InvoiceToPay>(
         """
-        SELECT TOP (1) Id FROM delivery.AcademicTerms
-        WHERE Status = @Status
-        ORDER BY StartDate DESC;
+        SELECT TOP (1) Id, InvoiceNumber, CurrencyCode
+        FROM finance.Invoices
+        WHERE Status <> @PaidStatus
+          AND TotalAmount > PaidAmount
+          AND IssuedAtUtc IS NOT NULL
+        ORDER BY IssuedAtUtc, Id;
         """,
-        new { Status = 1 });
-
-    var invoices = await connection.QueryAsync<Invoice, StudentProfile, User, Invoice>(
-        """
-        SELECT TOP (10)
-               i.Id, i.InvoiceNumber, i.TotalAmount, i.PaidAmount,
-               s.StudentNumber,
-               u.FirstName, u.LastName, u.Email
-        FROM finance.Invoices AS i
-        INNER JOIN [identity].StudentProfiles AS s ON s.Id = i.StudentId
-        INNER JOIN [identity].Users AS u ON u.Id = s.UserId
-        WHERE i.TermId = @TermId
-          AND i.Status <> @PaidStatus
-          AND i.TotalAmount > i.PaidAmount
-        ORDER BY i.TotalAmount - i.PaidAmount DESC;
-        """,
-        (invoice, student, user) =>
-        {
-            student.User = user;
-            invoice.Student = student;
-            return invoice;
-        },
-        new { TermId = currentTermId, PaidStatus = 3 },
-        splitOn: "StudentNumber,FirstName",
+        new { PaidStatus = 3 },
         commandTimeout: 180);
 
-    Console.WriteLine();
-    Console.WriteLine($"{"Invoice Number",-22}{"Student Number",-18}{"Student Name",-28}{"Email",-40}Remaining (EGP)");
+    // Required columns: copied from the latest payment
+    var defaults = await connection.QueryFirstAsync<PaymentDefaults>(
+        """
+        SELECT TOP (1) PaymentMethodId, CreatedByUserId
+        FROM finance.Payments
+        ORDER BY Id DESC;
+        """);
 
-    foreach (var i in invoices)
+    Task<decimal> RemainingAsync() => connection.ExecuteScalarAsync<decimal>(
+        "SELECT TotalAmount - PaidAmount FROM finance.Invoices WHERE Id = @Id;",
+        new { invoice.Id });
+
+    async Task PayAsync(decimal amount)
     {
-        var u = i.Student.User;
-        var fullName = $"{u.FirstName} {u.LastName}";
-        Console.WriteLine($"{i.InvoiceNumber,-22}{i.Student.StudentNumber,-18}{fullName,-28}{u.Email,-40}{i.TotalAmount - i.PaidAmount:N2}");
+        // step 1
+        if (amount <= 0)
+        {
+            Console.WriteLine("rejected: amount must be more than 0");
+            return;
+        }
+
+        // step 3
+        using var transaction = connection.BeginTransaction();
+
+        var paymentId = await connection.ExecuteScalarAsync<long>(
+            """
+            INSERT INTO finance.Payments
+                (InvoiceId, PaymentMethodId, Amount, CurrencyCode, PaidAtUtc, CreatedByUserId, Status)
+            OUTPUT INSERTED.Id
+            VALUES
+                (@InvoiceId, @PaymentMethodId, @Amount, @CurrencyCode, SYSUTCDATETIME(), @CreatedByUserId, @Status);
+            """,
+            new
+            {
+                InvoiceId = invoice.Id,
+                defaults.PaymentMethodId,
+                Amount = amount,
+                invoice.CurrencyCode,
+                defaults.CreatedByUserId,
+                Status = 2
+            },
+            transaction);
+
+        // Step 4
+        var rows = await connection.ExecuteAsync(
+            """
+            UPDATE finance.Invoices
+            SET PaidAmount = PaidAmount + @Amount
+            WHERE Id = @Id AND TotalAmount - PaidAmount >= @Amount;
+            """,
+            new { invoice.Id, Amount = amount },
+            transaction);
+
+        // step 5
+        if (rows == 0)
+        {
+            transaction.Rollback();
+
+            // step 6
+            var count = await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM finance.Payments WHERE InvoiceId = @Id;",
+                new { invoice.Id });
+
+            Console.WriteLine($"rolled back: payment is more than the remaining amount (payments still {count})");
+            return;
+        }
+
+        var closed = await connection.ExecuteAsync(
+            """
+            UPDATE finance.Invoices
+            SET Status = @PaidStatus
+            WHERE Id = @Id AND TotalAmount = PaidAmount;
+            """,
+            new { invoice.Id, PaidStatus = 3 },
+            transaction);
+
+        transaction.Commit();
+
+        Console.WriteLine(closed == 1
+            ? $"payment {paymentId} recorded, invoice {invoice.InvoiceNumber} is fully paid"
+            : $"payment {paymentId} recorded, remaining {await RemainingAsync():N2} {invoice.CurrencyCode}");
     }
+
+
+    Console.WriteLine();
+    await PayAsync(500);
+    await PayAsync(await RemainingAsync() + 1);
+    await PayAsync(0);
+    await PayAsync(await RemainingAsync());
 }
-
-
 
 
 
@@ -332,3 +439,5 @@ record CourseRow(string Code, string Title, decimal CreditHours, string Departme
 record CourseCheck(string Code, string Title, decimal CreditHours);
 record Dashboard(int ActiveStudents, int OpenSections, int UnpaidInvoices);
 record SectionRow(string SectionCode, string Code, string Title, int Students);
+record InvoiceToPay(long Id, string InvoiceNumber, string CurrencyCode);
+record PaymentDefaults(byte PaymentMethodId, long CreatedByUserId);
