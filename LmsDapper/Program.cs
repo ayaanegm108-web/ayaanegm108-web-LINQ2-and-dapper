@@ -1,186 +1,251 @@
 ﻿using Dapper;
 using Microsoft.Data.SqlClient;
 using LmsDapper;
-
+using System.Diagnostics;
 // SQL Server Express instance
 const string ConnectionString =
     "Server=.\\SQLEXPRESS;Database=LmsTrainingLab;Trusted_Connection=True;TrustServerCertificate=True";
 
-// D01
-Console.WriteLine($"{"Page",-6}{"Course Code",-14}{"Course Title",-45}{"Credit Hours",-14}Department");
-await PrintPageAsync(1, "CS", "data", 3);
-await PrintPageAsync(2);
+//// D01
+//Console.WriteLine($"{"Page",-6}{"Course Code",-14}{"Course Title",-45}{"Credit Hours",-14}Department");
+//await PrintPageAsync(1, "CS", "data", 3);
+//await PrintPageAsync(2);
 
-async Task PrintPageAsync(int page, string? departmentCode = null,
-                          string? titleText = null, int? minHours = null)
+//async Task PrintPageAsync(int page, string? departmentCode = null,
+//                          string? titleText = null, int? minHours = null)
+//{
+//    using var connection = new SqlConnection(ConnectionString);
+
+//    //filter only when it has a value
+//    var filters = new List<string>();
+//    var parameters = new DynamicParameters();
+
+//    if (!string.IsNullOrWhiteSpace(departmentCode))
+//    {
+//        filters.Add("d.Code = @DepartmentCode");
+//        parameters.Add("DepartmentCode", departmentCode);
+//    }
+
+//    if (!string.IsNullOrWhiteSpace(titleText))
+//    {
+//        filters.Add("c.Title LIKE @TitlePattern");
+//        parameters.Add("TitlePattern", $"%{titleText}%");
+//    }
+
+//    if (minHours.HasValue)
+//    {
+//        filters.Add("c.CreditHours >= @MinHours");
+//        parameters.Add("MinHours", minHours.Value);
+//    }
+
+//    var where = filters.Count > 0 ? "WHERE " + string.Join(" AND ", filters) : "";
+
+//    //sort and page
+//    const int pageSize = 10;
+//    parameters.Add("Offset", (page - 1) * pageSize);
+//    parameters.Add("PageSize", pageSize);
+
+//    var sql = $"""
+//        SELECT c.Code,
+//               c.Title,
+//               c.CreditHours,
+//               d.Name AS DepartmentName
+//        FROM academic.Courses AS c
+//        INNER JOIN academic.Departments AS d ON d.Id = c.DepartmentId
+//        {where}
+//        ORDER BY c.Title, c.Code
+//        OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
+//        """;
+
+//    // map to CourseRow
+//    var rows = (await connection.QueryAsync<CourseRow>(sql, parameters)).ToList();
+
+//    // print
+//    if (rows.Count == 0)
+//        Console.WriteLine($"{page,-6}(no rows)");
+
+//    foreach (var r in rows)
+//        Console.WriteLine($"{page,-6}{r.Code,-14}{r.Title,-45}{r.CreditHours,-14}{r.DepartmentName}");
+//}
+//async Task LoginAsync(string email)
+//{
+//    using var connection = new SqlConnection(ConnectionString);
+//    var user = await connection.QuerySingleOrDefaultAsync<LoginUser>(
+//        """
+//        SELECT Id, FirstName, CAST(Status AS nvarchar(30)) AS Status
+//        FROM [identity].Users
+//        WHERE Email = @Email;
+//        """,
+//        new { Email = email });
+
+//    Console.WriteLine(user is null
+//        ? "wrong e-mail or password"
+//        : $"welcome {user.FirstName}");
+//}
+
+//string existingEmail;
+//using (var connection = new SqlConnection(ConnectionString))
+//{
+//    existingEmail = await connection.QueryFirstAsync<string>(
+//        "SELECT TOP (1) Email FROM [identity].Users ORDER BY Email;");
+//}
+
+//Console.WriteLine("\nOutput");
+//await LoginAsync(existingEmail);
+//await LoginAsync("Aya@simulation.academy");
+
+////D03
+//using (var connection = new SqlConnection(ConnectionString))
+//{
+//    Console.WriteLine();
+
+//    var existingId = await connection.QueryFirstOrDefaultAsync<int?>(
+//        "SELECT Id FROM academic.Courses WHERE Code = @Code;",
+//        new { Code = "CS999" });
+
+//    if (existingId is null)
+//    {
+//        var newId = await connection.ExecuteScalarAsync<int>(
+//            """
+//            INSERT INTO academic.Courses
+//                (DepartmentId, Code, Title, CreditHours, PassingScore, IsActive, CreatedAtUtc)
+//            OUTPUT INSERTED.Id
+//            SELECT Id, @Code, @Title, @CreditHours, @PassingScore, 1, SYSUTCDATETIME()
+//            FROM academic.Departments
+//            WHERE Code = @DepartmentCode;
+//            """,
+//            new
+//            {
+//                Code = "CS999",
+//                Title = "Cloud Security",
+//                CreditHours = 3m,
+//                PassingScore = 60m,
+//                DepartmentCode = "CS"
+//            });
+
+//        Console.WriteLine($"created CS999, Id {newId}");
+//    }
+//    else
+//    {
+//        Console.WriteLine($"CS999 already exists (Id {existingId})");
+//    }
+
+//    var changed = await connection.ExecuteAsync(
+//        """
+//        UPDATE academic.Courses
+//        SET Title = @Title, CreditHours = @CreditHours
+//        WHERE Code = @Code
+//          AND (Title <> @Title OR CreditHours <> @CreditHours);
+//        """,
+//        new { Code = "CS999", Title = "Cloud Security Engineering", CreditHours = 4m });
+
+//    Console.WriteLine(changed == 0
+//        ? "0 rows updated: already up to date"
+//        : $"{changed} row updated");
+
+//    var course = await connection.QuerySingleAsync<CourseCheck>(
+//        "SELECT Code, Title, CreditHours FROM academic.Courses WHERE Code = @Code;",
+//        new { Code = "CS999" });
+
+//    Console.WriteLine($"{course.Code} | {course.Title} | {course.CreditHours:0.##} h");
+//}
+
+////D04
+//using (var connection = new SqlConnection(ConnectionString))
+//{
+//    var dashboard = await connection.QuerySingleAsync<Dashboard>(
+//        """
+//        SELECT
+//            (SELECT COUNT(*)
+//             FROM [identity].StudentProfiles AS s
+//             INNER JOIN [identity].Users AS u ON u.Id = s.UserId
+//             WHERE u.Status = @ActiveUser) AS ActiveStudents,
+
+//            (SELECT COUNT(*)
+//             FROM delivery.Sections
+//             WHERE Status = @OpenSection
+//               AND TermId = (SELECT TOP (1) Id
+//                             FROM delivery.AcademicTerms
+//                             WHERE Status = @CurrentTerm
+//                             ORDER BY StartDate DESC)) AS OpenSections,
+
+//            (SELECT COUNT(*)
+//             FROM finance.Invoices
+//             WHERE Status <> @PaidInvoice) AS UnpaidInvoices;
+//        """,
+//        new { ActiveUser = 1, OpenSection = 2, CurrentTerm = 1, PaidInvoice = 3 },
+//        commandTimeout: 180);
+
+//    Console.WriteLine();
+//    Console.WriteLine($"{"Active Students",-18}{"Open Sections",-16}Unpaid Invoices");
+//    Console.WriteLine($"{dashboard.ActiveStudents,-18}{dashboard.OpenSections,-16}{dashboard.UnpaidInvoices}");
+//}
+
+//D05
+
 {
     using var connection = new SqlConnection(ConnectionString);
 
-    //filter only when it has a value
-    var filters = new List<string>();
-    var parameters = new DynamicParameters();
-
-    if (!string.IsNullOrWhiteSpace(departmentCode))
-    {
-        filters.Add("d.Code = @DepartmentCode");
-        parameters.Add("DepartmentCode", departmentCode);
-    }
-
-    if (!string.IsNullOrWhiteSpace(titleText))
-    {
-        filters.Add("c.Title LIKE @TitlePattern");
-        parameters.Add("TitlePattern", $"%{titleText}%");
-    }
-
-    if (minHours.HasValue)
-    {
-        filters.Add("c.CreditHours >= @MinHours");
-        parameters.Add("MinHours", minHours.Value);
-    }
-
-    var where = filters.Count > 0 ? "WHERE " + string.Join(" AND ", filters) : "";
-
-    //sort and page
-    const int pageSize = 10;
-    parameters.Add("Offset", (page - 1) * pageSize);
-    parameters.Add("PageSize", pageSize);
-
-    var sql = $"""
-        SELECT c.Code,
-               c.Title,
-               c.CreditHours,
-               d.Name AS DepartmentName
-        FROM academic.Courses AS c
-        INNER JOIN academic.Departments AS d ON d.Id = c.DepartmentId
-        {where}
-        ORDER BY c.Title, c.Code
-        OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;
-        """;
-
-    // map to CourseRow
-    var rows = (await connection.QueryAsync<CourseRow>(sql, parameters)).ToList();
-
-    // print
-    if (rows.Count == 0)
-        Console.WriteLine($"{page,-6}(no rows)");
-
-    foreach (var r in rows)
-        Console.WriteLine($"{page,-6}{r.Code,-14}{r.Title,-45}{r.CreditHours,-14}{r.DepartmentName}");
-}
-async Task LoginAsync(string email)
-{
-    using var connection = new SqlConnection(ConnectionString);
-    var user = await connection.QuerySingleOrDefaultAsync<LoginUser>(
+    var currentTermId = await connection.QueryFirstAsync<int>(
         """
-        SELECT Id, FirstName, CAST(Status AS nvarchar(30)) AS Status
-        FROM [identity].Users
-        WHERE Email = @Email;
+        SELECT TOP (1) Id FROM delivery.AcademicTerms
+        WHERE Status = @Status
+        ORDER BY StartDate DESC;
         """,
-        new { Email = email });
+        new { Status = 1 });
 
-    Console.WriteLine(user is null
-        ? "wrong e-mail or password"
-        : $"welcome {user.FirstName}");
-}
+    // Old
+    Console.WriteLine("\nold");
+    var watch = Stopwatch.StartNew();
 
-string existingEmail;
-using (var connection = new SqlConnection(ConnectionString))
-{
-    existingEmail = await connection.QueryFirstAsync<string>(
-        "SELECT TOP (1) Email FROM [identity].Users ORDER BY Email;");
-}
+    var sections = await connection.QueryAsync<Section>(
+        "SELECT * FROM delivery.Sections WHERE TermId = @TermId",
+        new { TermId = currentTermId });
 
-Console.WriteLine("\nOutput");
-await LoginAsync(existingEmail);
-await LoginAsync("Aya@simulation.academy");
-
-//D03
-using (var connection = new SqlConnection(ConnectionString))
-{
-    Console.WriteLine();
-
-    var existingId = await connection.QueryFirstOrDefaultAsync<int?>(
-        "SELECT Id FROM academic.Courses WHERE Code = @Code;",
-        new { Code = "CS999" });
-
-    if (existingId is null)
+    foreach (var section in sections)
     {
-        var newId = await connection.ExecuteScalarAsync<int>(
-            """
-            INSERT INTO academic.Courses
-                (DepartmentId, Code, Title, CreditHours, PassingScore, IsActive, CreatedAtUtc)
-            OUTPUT INSERTED.Id
-            SELECT Id, @Code, @Title, @CreditHours, @PassingScore, 1, SYSUTCDATETIME()
-            FROM academic.Departments
-            WHERE Code = @DepartmentCode;
-            """,
-            new
-            {
-                Code = "CS999",
-                Title = "Cloud Security",
-                CreditHours = 3m,
-                PassingScore = 60m,
-                DepartmentCode = "CS"
-            });
+        var course = await connection.QueryFirstAsync<Course>(
+            "SELECT * FROM academic.Courses WHERE Id = @Id",
+            new { Id = section.CourseId });
 
-        Console.WriteLine($"created CS999, Id {newId}");
-    }
-    else
-    {
-        Console.WriteLine($"CS999 already exists (Id {existingId})");
+        var students = await connection.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM delivery.Enrollments WHERE SectionId = @Id",
+            new { Id = section.Id });
+
+        Console.WriteLine($"{section.SectionCode} | {course.Code} | {course.Title} | {students}");
     }
 
-    var changed = await connection.ExecuteAsync(
+    watch.Stop();
+    var oldMs = watch.ElapsedMilliseconds;
+    Console.WriteLine($"took {oldMs} ms");
+    Console.WriteLine("\nnew");
+    watch.Restart();
+
+    var rows = await connection.QueryAsync<SectionRow>(
         """
-        UPDATE academic.Courses
-        SET Title = @Title, CreditHours = @CreditHours
-        WHERE Code = @Code
-          AND (Title <> @Title OR CreditHours <> @CreditHours);
+        SELECT s.SectionCode, c.Code, c.Title, COUNT(e.SectionId) AS Students
+        FROM delivery.Sections AS s
+        INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
+        LEFT JOIN delivery.Enrollments AS e ON e.SectionId = s.Id
+        WHERE s.TermId = @TermId
+        GROUP BY s.Id, s.SectionCode, c.Code, c.Title
+        ORDER BY s.Id;
         """,
-        new { Code = "CS999", Title = "Cloud Security Engineering", CreditHours = 4m });
-
-    Console.WriteLine(changed == 0
-        ? "0 rows updated: already up to date"
-        : $"{changed} row updated");
-
-    var course = await connection.QuerySingleAsync<CourseCheck>(
-        "SELECT Code, Title, CreditHours FROM academic.Courses WHERE Code = @Code;",
-        new { Code = "CS999" });
-
-    Console.WriteLine($"{course.Code} | {course.Title} | {course.CreditHours:0.##} h");
-}
-
-//D04
-// D04
-using (var connection = new SqlConnection(ConnectionString))
-{
-    var dashboard = await connection.QuerySingleAsync<Dashboard>(
-        """
-        SELECT
-            (SELECT COUNT(*)
-             FROM [identity].StudentProfiles AS s
-             INNER JOIN [identity].Users AS u ON u.Id = s.UserId
-             WHERE u.Status = @ActiveUser) AS ActiveStudents,
-
-            (SELECT COUNT(*)
-             FROM delivery.Sections
-             WHERE Status = @OpenSection
-               AND TermId = (SELECT TOP (1) Id
-                             FROM delivery.AcademicTerms
-                             WHERE Status = @CurrentTerm
-                             ORDER BY StartDate DESC)) AS OpenSections,
-
-            (SELECT COUNT(*)
-             FROM finance.Invoices
-             WHERE Status <> @PaidInvoice) AS UnpaidInvoices;
-        """,
-        new { ActiveUser = 1, OpenSection = 2, CurrentTerm = 1, PaidInvoice = 3 },
+        new { TermId = currentTermId },
         commandTimeout: 180);
 
-    Console.WriteLine();
-    Console.WriteLine($"{"Active Students",-18}{"Open Sections",-16}Unpaid Invoices");
-    Console.WriteLine($"{dashboard.ActiveStudents,-18}{dashboard.OpenSections,-16}{dashboard.UnpaidInvoices}");
+    foreach (var r in rows)
+        Console.WriteLine($"{r.SectionCode} | {r.Code} | {r.Title} | {r.Students}");
+
+    watch.Stop();
+    Console.WriteLine($"took {watch.ElapsedMilliseconds} ms");
+    Console.WriteLine($"\nold: {oldMs} ms | new: {watch.ElapsedMilliseconds} ms");
 }
+
+
+
+
 record CourseRow(string Code, string Title, decimal CreditHours, string DepartmentName);
 record CourseCheck(string Code, string Title, decimal CreditHours);
 record Dashboard(int ActiveStudents, int OpenSections, int UnpaidInvoices);
+record SectionRow(string SectionCode, string Code, string Title, int Students);
