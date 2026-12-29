@@ -9,5 +9,6 @@ namespace LmsDapper
         public long Id { get; set; }
         public int CourseId { get; set; }
         public string SectionCode { get; set; } = "";
+        public Course Course { get; set; } = null!;
     }
 }

@@ -5,7 +5,7 @@ using System.Diagnostics;
 // SQL Server Express instance
 const string ConnectionString =
     "Server=.\\SQLEXPRESS;Database=LmsTrainingLab;Trusted_Connection=True;TrustServerCertificate=True";
-
+Console.OutputEncoding = System.Text.Encoding.UTF8;
 //// D01
 //Console.WriteLine($"{"Page",-6}{"Course Code",-14}{"Course Title",-45}{"Credit Hours",-14}Department");
 //await PrintPageAsync(1, "CS", "data", 3);
@@ -181,8 +181,68 @@ const string ConnectionString =
 //    Console.WriteLine($"{dashboard.ActiveStudents,-18}{dashboard.OpenSections,-16}{dashboard.UnpaidInvoices}");
 //}
 
-//D05
+////D05
 
+//{
+//    using var connection = new SqlConnection(ConnectionString);
+
+//    var currentTermId = await connection.QueryFirstAsync<int>(
+//        """
+//        SELECT TOP (1) Id FROM delivery.AcademicTerms
+//        WHERE Status = @Status
+//        ORDER BY StartDate DESC;
+//        """,
+//        new { Status = 1 });
+
+//    // Old
+//    Console.WriteLine("\nold");
+//    var watch = Stopwatch.StartNew();
+
+//    var sections = await connection.QueryAsync<Section>(
+//        "SELECT * FROM delivery.Sections WHERE TermId = @TermId",
+//        new { TermId = currentTermId });
+
+//    foreach (var section in sections)
+//    {
+//        var course = await connection.QueryFirstAsync<Course>(
+//            "SELECT * FROM academic.Courses WHERE Id = @Id",
+//            new { Id = section.CourseId });
+
+//        var students = await connection.ExecuteScalarAsync<int>(
+//            "SELECT COUNT(*) FROM delivery.Enrollments WHERE SectionId = @Id",
+//            new { Id = section.Id });
+
+//        Console.WriteLine($"{section.SectionCode} | {course.Code} | {course.Title} | {students}");
+//    }
+
+//    watch.Stop();
+//    var oldMs = watch.ElapsedMilliseconds;
+//    Console.WriteLine($"took {oldMs} ms");
+//    Console.WriteLine("\nnew");
+//    watch.Restart();
+
+//    var rows = await connection.QueryAsync<SectionRow>(
+//        """
+//        SELECT s.SectionCode, c.Code, c.Title, COUNT(e.SectionId) AS Students
+//        FROM delivery.Sections AS s
+//        INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
+//        LEFT JOIN delivery.Enrollments AS e ON e.SectionId = s.Id
+//        WHERE s.TermId = @TermId
+//        GROUP BY s.Id, s.SectionCode, c.Code, c.Title
+//        ORDER BY s.Id;
+//        """,
+//        new { TermId = currentTermId },
+//        commandTimeout: 180);
+
+//    foreach (var r in rows)
+//        Console.WriteLine($"{r.SectionCode} | {r.Code} | {r.Title} | {r.Students}");
+
+//    watch.Stop();
+//    Console.WriteLine($"took {watch.ElapsedMilliseconds} ms");
+//    Console.WriteLine($"\nold: {oldMs} ms | new: {watch.ElapsedMilliseconds} ms");
+//}
+
+//Q06
 {
     using var connection = new SqlConnection(ConnectionString);
 
@@ -194,56 +254,26 @@ const string ConnectionString =
         """,
         new { Status = 1 });
 
-    // Old
-    Console.WriteLine("\nold");
-    var watch = Stopwatch.StartNew();
-
-    var sections = await connection.QueryAsync<Section>(
-        "SELECT * FROM delivery.Sections WHERE TermId = @TermId",
-        new { TermId = currentTermId });
-
-    foreach (var section in sections)
-    {
-        var course = await connection.QueryFirstAsync<Course>(
-            "SELECT * FROM academic.Courses WHERE Id = @Id",
-            new { Id = section.CourseId });
-
-        var students = await connection.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM delivery.Enrollments WHERE SectionId = @Id",
-            new { Id = section.Id });
-
-        Console.WriteLine($"{section.SectionCode} | {course.Code} | {course.Title} | {students}");
-    }
-
-    watch.Stop();
-    var oldMs = watch.ElapsedMilliseconds;
-    Console.WriteLine($"took {oldMs} ms");
-    Console.WriteLine("\nnew");
-    watch.Restart();
-
-    var rows = await connection.QueryAsync<SectionRow>(
+    var sections = await connection.QueryAsync<Section, Course, Section>(
         """
-        SELECT s.SectionCode, c.Code, c.Title, COUNT(e.SectionId) AS Students
+        SELECT s.Id, s.SectionCode, s.CourseId,
+               c.Id, c.Code, c.Title
         FROM delivery.Sections AS s
         INNER JOIN academic.Courses AS c ON c.Id = s.CourseId
-        LEFT JOIN delivery.Enrollments AS e ON e.SectionId = s.Id
         WHERE s.TermId = @TermId
-        GROUP BY s.Id, s.SectionCode, c.Code, c.Title
         ORDER BY s.Id;
         """,
-        new { TermId = currentTermId },
-        commandTimeout: 180);
+        (section, course) =>
+        {
+            section.Course = course;
+            return section;
+        },
+        new { TermId = currentTermId });
 
-    foreach (var r in rows)
-        Console.WriteLine($"{r.SectionCode} | {r.Code} | {r.Title} | {r.Students}");
-
-    watch.Stop();
-    Console.WriteLine($"took {watch.ElapsedMilliseconds} ms");
-    Console.WriteLine($"\nold: {oldMs} ms | new: {watch.ElapsedMilliseconds} ms");
+    Console.WriteLine();
+    foreach (var section in sections)
+        Console.WriteLine($"{section.SectionCode} → {section.Course.Title}");
 }
-
-
-
 
 record CourseRow(string Code, string Title, decimal CreditHours, string DepartmentName);
 record CourseCheck(string Code, string Title, decimal CreditHours);
