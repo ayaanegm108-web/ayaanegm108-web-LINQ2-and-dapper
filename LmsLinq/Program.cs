@@ -414,42 +414,72 @@ var db = LmsDb.CreateSeeded(seed: 42);
 //    Console.WriteLine($"{rankHundred.Rank}   {rankHundred.StudentNumber}   {rankHundred.StudentName}   {rankHundred.CurrentGpa:F2}");
 //}
 
-//Q16
-var most_graded_course = db.EnrollmentList
-    .Where(en=>en.FinalScore!=null)
-    .GroupBy(en => en.Section.CourseId)
-    .OrderByDescending(GROUP => GROUP.Count())
-    .First();
+////Q16
+//var most_graded_course = db.EnrollmentList
+//    .Where(en=>en.FinalScore!=null)
+//    .GroupBy(en => en.Section.CourseId)
+//    .OrderByDescending(GROUP => GROUP.Count())
+//    .First();
 
 
-var termAverages = most_graded_course
-    .GroupBy(enrollment => enrollment.Section.Term)
-    .OrderBy(termGroup => termGroup.Key.StartDate)
-    .Select(termGroup => new
+//var termAverages = most_graded_course
+//    .GroupBy(enrollment => enrollment.Section.Term)
+//    .OrderBy(termGroup => termGroup.Key.StartDate)
+//    .Select(termGroup => new
+//    {
+//        termGroup.Key.TermCode,
+//        AverageScore = termGroup.Average(enrollment => enrollment.FinalScore!.Value)
+//    })
+//    .TakeLast(5)
+//    .ToList();
+
+//var courseCode = most_graded_course.First().Section.Course.Code;
+
+//var result= termAverages
+//    .Zip(termAverages.Skip(1), (previousTerm, currentTerm) => new
+//    {
+//        CourseCode = courseCode,
+//        Term = currentTerm.TermCode,
+//        currentTerm.AverageScore,
+//        Change = currentTerm.AverageScore - previousTerm.AverageScore
+//    })
+//    .ToList();
+
+
+//Console.WriteLine($"{"Course Code"} {"Term"}        {"Average Score"}       {"Change"}");
+
+//foreach (var row in result)
+//{
+//    Console.WriteLine(
+//        $"{row.CourseCode}      {row.Term}      {row.AverageScore:F2}        {row.Change,10:+0.00;-0.00;0.00}");
+//}
+
+//Q17
+
+var walletStudentIds = db.PaymentList
+    .Where(payment => payment.PaymentMethod.Code == "WALLET")
+    .Select(payment => payment.Invoice.StudentId)
+    .ToHashSet();
+
+var students = db.InvoiceList
+    .Where(invoice => walletStudentIds.Contains(invoice.StudentId)
+                   && invoice.TotalAmount > invoice.PaidAmount)
+    .GroupBy(invoice => invoice.StudentId)
+    .Select(studentGroup => new
     {
-        termGroup.Key.TermCode,
-        AverageScore = termGroup.Average(enrollment => enrollment.FinalScore!.Value)
+        studentGroup.First().Student.StudentNumber,
+        Name = studentGroup.First().Student.User.FirstName + " " +
+               studentGroup.First().Student.User.LastName,
+        OpenInvoices = studentGroup.Count(),
+        Remaining = studentGroup.Sum(invoice => invoice.TotalAmount - invoice.PaidAmount)
     })
-    .TakeLast(5)
+    .OrderByDescending(student => student.Remaining)
+    .ThenBy(student => student.StudentNumber)
     .ToList();
 
-var courseCode = most_graded_course.First().Section.Course.Code;
-
-var result= termAverages
-    .Zip(termAverages.Skip(1), (previousTerm, currentTerm) => new
-    {
-        CourseCode = courseCode,
-        Term = currentTerm.TermCode,
-        currentTerm.AverageScore,
-        Change = currentTerm.AverageScore - previousTerm.AverageScore
-    })
-    .ToList();
-
-
-Console.WriteLine($"{"Course Code"} {"Term"}        {"Average Score"}       {"Change"}");
-
-foreach (var row in result)
+Console.WriteLine($"{"Student Number"}  {"Student Name"}    {"Open Invoices"}   {"Remaining (EGP)"}");
+foreach (var student in students)
 {
     Console.WriteLine(
-        $"{row.CourseCode}      {row.Term}      {row.AverageScore:F2}        {row.Change,10:+0.00;-0.00;0.00}");
+        $"{student.StudentNumber}       {student.Name}      {student.OpenInvoices}      {student.Remaining}     ");
 }
