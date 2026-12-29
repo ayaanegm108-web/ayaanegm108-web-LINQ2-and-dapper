@@ -329,33 +329,58 @@ var db = LmsDb.CreateSeeded(seed: 42);
 
 
 
-//Q13
-var studentCountPerCourse = db.EnrollmentList
-    .Where(e => e.Section.Term.TermCode == "2026-SPRING"
-    && e.Section.Course.Code.StartsWith("CS"))
-    .GroupBy(e=>new { e.Section.Course.Code , e.SectionId})
-    //.CountBy(e => e.Section.CourseId)
-    .Select(g => new
-    {
-        g.Key.Code,
-        studentCount=g.Count(),
-        section=g.Key.SectionId
-    });
+////Q13
+//var studentCountPerCourse = db.EnrollmentList
+//    .Where(e => e.Section.Term.TermCode == "2026-SPRING"
+//    && e.Section.Course.Code.StartsWith("CS"))
+//    .GroupBy(e=>new { e.Section.Course.Code , e.SectionId})
+//    //.CountBy(e => e.Section.CourseId)
+//    .Select(g => new
+//    {
+//        g.Key.Code,
+//        studentCount=g.Count(),
+//        section=g.Key.SectionId
+//    });
 
-var BusiestAndQuietestSection = db.SectionList
-    .Where(Section => Section.Term.TermCode == "2026-SPRING"
-    && Section.Course.Code.StartsWith("CS"))
-    .GroupBy(section => section.Course.Code)
-    .Select(group => new
+//var BusiestAndQuietestSection = db.SectionList
+//    .Where(Section => Section.Term.TermCode == "2026-SPRING"
+//    && Section.Course.Code.StartsWith("CS"))
+//    .GroupBy(section => section.Course.Code)
+//    .Select(group => new
+//    {
+//        CourseCode = group.Key,
+//        Busiest = group.MaxBy(section => section.Enrollments.Count()),
+//        Quietest = group.MinBy(section => section.Enrollments.Count())
+//    })
+//    .OrderBy(row => row.CourseCode);
+
+//Console.WriteLine("Course Code      Busiest Section            Students  Quietest Section Students");
+//foreach(var section in BusiestAndQuietestSection)
+//{
+//    Console.WriteLine($"{section.CourseCode}             {section.Busiest.SectionCode}                   {section.Busiest.Enrollments.Count}         {section.Quietest.SectionCode}         {section.Quietest.Enrollments.Count}");
+//}
+
+//Mistery
+//Q14 =>No data for exams =>you gotta know number of students then split them into halls using chunk ac mentioned
+var halls = db.EnrollmentList
+    .Where(e=>e.Section.Term.TermCode== "2026-SPRING"
+    && e.EnrollmentStatus.Code =="ENROLLED"
+     && e.Section.Course.Code == "CS101")
+    .OrderBy(enrollment => enrollment.Student.User.LastName)
+    .ThenBy(enrollment => enrollment.Student.User.FirstName)
+    .Select(enrollment => enrollment.Student.StudentNumber)
+    .Chunk(40)
+    .Select((hallStudents, hallIndex) => new
     {
-        CourseCode = group.Key,
-        Busiest = group.MaxBy(section => section.Enrollments.Count()),
-        Quietest = group.MinBy(section => section.Enrollments.Count())
+        Hall = $"Hall {hallIndex + 1}",
+        SeatsUsed = hallStudents.Length,
+        FirstStudent = hallStudents.First(),
+        LastStudent = hallStudents.Last()
     })
-    .OrderBy(row => row.CourseCode);
+    .ToList();
+Console.WriteLine("Hall  Seats Used  First Student  Last Student");
 
-Console.WriteLine("Course Code      Busiest Section            Students  Quietest Section Students");
-foreach(var section in BusiestAndQuietestSection)
+foreach (var hall in halls)
 {
-    Console.WriteLine($"{section.CourseCode}             {section.Busiest.SectionCode}                   {section.Busiest.Enrollments.Count}         {section.Quietest.SectionCode}         {section.Quietest.Enrollments.Count}");
+    Console.WriteLine($"{hall.Hall}   {hall.SeatsUsed}        {hall.FirstStudent}    {hall.LastStudent}");
 }
