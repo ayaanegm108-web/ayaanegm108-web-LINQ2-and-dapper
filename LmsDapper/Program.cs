@@ -93,4 +93,61 @@ using (var connection = new SqlConnection(ConnectionString))
 Console.WriteLine("\nOutput");
 await LoginAsync(existingEmail);
 await LoginAsync("Aya@simulation.academy");
+
+// D03
+using (var connection = new SqlConnection(ConnectionString))
+{
+    Console.WriteLine();
+
+    var existingId = await connection.QueryFirstOrDefaultAsync<int?>(
+        "SELECT Id FROM academic.Courses WHERE Code = @Code;",
+        new { Code = "CS999" });
+
+    if (existingId is null)
+    {
+        var newId = await connection.ExecuteScalarAsync<int>(
+            """
+            INSERT INTO academic.Courses
+                (DepartmentId, Code, Title, CreditHours, PassingScore, IsActive, CreatedAtUtc)
+            OUTPUT INSERTED.Id
+            SELECT Id, @Code, @Title, @CreditHours, @PassingScore, 1, SYSUTCDATETIME()
+            FROM academic.Departments
+            WHERE Code = @DepartmentCode;
+            """,
+            new
+            {
+                Code = "CS999",
+                Title = "Cloud Security",
+                CreditHours = 3m,
+                PassingScore = 60m,
+                DepartmentCode = "CS"
+            });
+
+        Console.WriteLine($"created CS999, Id {newId}");
+    }
+    else
+    {
+        Console.WriteLine($"CS999 already exists (Id {existingId})");
+    }
+
+    var changed = await connection.ExecuteAsync(
+        """
+        UPDATE academic.Courses
+        SET Title = @Title, CreditHours = @CreditHours
+        WHERE Code = @Code
+          AND (Title <> @Title OR CreditHours <> @CreditHours);
+        """,
+        new { Code = "CS999", Title = "Cloud Security Engineering", CreditHours = 4m });
+
+    Console.WriteLine(changed == 0
+        ? "0 rows updated: already up to date"
+        : $"{changed} row updated");
+
+    var course = await connection.QuerySingleAsync<CourseCheck>(
+        "SELECT Code, Title, CreditHours FROM academic.Courses WHERE Code = @Code;",
+        new { Code = "CS999" });
+
+    Console.WriteLine($"{course.Code} | {course.Title} | {course.CreditHours:0.##} h");
+}
 record CourseRow(string Code, string Title, decimal CreditHours, string DepartmentName);
+record CourseCheck(string Code, string Title, decimal CreditHours);
