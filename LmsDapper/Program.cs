@@ -1,5 +1,6 @@
 ﻿using Dapper;
 using Microsoft.Data.SqlClient;
+using LmsDapper;
 
 // SQL Server Express instance
 const string ConnectionString =
@@ -66,4 +67,30 @@ async Task PrintPageAsync(int page, string? departmentCode = null,
     foreach (var r in rows)
         Console.WriteLine($"{page,-6}{r.Code,-14}{r.Title,-45}{r.CreditHours,-14}{r.DepartmentName}");
 }
+async Task LoginAsync(string email)
+{
+    using var connection = new SqlConnection(ConnectionString);
+    var user = await connection.QuerySingleOrDefaultAsync<LoginUser>(
+        """
+        SELECT Id, FirstName, CAST(Status AS nvarchar(30)) AS Status
+        FROM [identity].Users
+        WHERE Email = @Email;
+        """,
+        new { Email = email });
+
+    Console.WriteLine(user is null
+        ? "wrong e-mail or password"
+        : $"welcome {user.FirstName}");
+}
+
+string existingEmail;
+using (var connection = new SqlConnection(ConnectionString))
+{
+    existingEmail = await connection.QueryFirstAsync<string>(
+        "SELECT TOP (1) Email FROM [identity].Users ORDER BY Email;");
+}
+
+Console.WriteLine("\nOutput");
+await LoginAsync(existingEmail);
+await LoginAsync("Aya@simulation.academy");
 record CourseRow(string Code, string Title, decimal CreditHours, string DepartmentName);
